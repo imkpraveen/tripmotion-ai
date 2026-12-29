@@ -1,40 +1,30 @@
-# Free Deployment Plan (₹0 / Month — Verified Eligibility)
+# Free Deployment Plan (₹0 / Month — Zero Payment Details)
 
-**Strict Constraint:** ₹0/month infrastructure cost, no credit card, no paid trials.
+**Strict Constraint:** ₹0/month infrastructure cost, **no credit/debit card**, **no $1 authorization holds**, **no paid trials**.
 
-## Provider Eligibility Audit (Verified)
+## Verified Provider Eligibility Audit (December 2026)
 
-| Provider | ₹0/mo? | No Credit Card? | Docker + FFmpeg? | RAM / Disk | Sleep / Limits | Verdict |
+| Provider | ₹0/mo? | Truly No Card? | Docker + FFmpeg + FastAPI? | RAM / Disk | Sleep / Limits | Verdict |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Vercel Hobby** (Frontend) | **Yes** | **Yes** | Static/Next.js only | 250 MB serverless cap | Always-on CDN | **Selected for Frontend** |
-| **Hugging Face Docker Spaces** | **No** | N/A | Requires PRO ($9/mo) | Free tier is Static HTML / ZeroGPU Gradio only | Discontinued free Docker SDK (July 2026) | **Disqualified** |
-| **Render Free Web Service** | **Yes** | **Yes** | **Yes** (`render.yaml`) | **512 MB RAM**, 0.1 CPU, **ephemeral disk** | Sleeps after 15m inactivity; 750 hrs/mo | **Viable Cloud Option (720p/short clips)** |
-| **Koyeb Free** | Yes | **No** (Card required) | Yes | 512 MB RAM, 2 GB SSD, ephemeral | Scales to zero after 1h | **Disqualified (Card required)** |
-| **Oracle Cloud Always Free** | Yes | **No** (Card required) | Yes (24 GB ARM VM) | 24 GB RAM, 200 GB persistent block | Capacity limits on free tier | **Disqualified (Card required)** |
-| **Personal PC + Cloudflare Tunnel** | **Yes** | **Yes** | **Yes** (Full CPU/GPU) | Full local RAM & persistent disk | PC must be on during editing | **Best Full-Power ₹0 Option** |
+| **Vercel Hobby** (Frontend) | **Yes** | **Yes** | Next.js / Static only | 250 MB serverless cap | Always-on CDN | **Selected for Frontend** |
+| **Render Free** | Yes | **No** (Prompts for card + $1 auth hold) | Yes | 512 MB RAM, ephemeral | Sleeps after 15m | **Stopped / Disqualified (Card requested)** |
+| **Hugging Face Docker Spaces** | **No** | N/A | Requires PRO ($9/mo) | Free = Static HTML / ZeroGPU Gradio only | Discontinued free Docker SDK | **Disqualified** |
+| **Koyeb / Fly.io / Northflank / Oracle** | Trial/Free | **No** (Card required) | Yes | Varies | Card required | **Disqualified** |
+| **Zeabur Free / SnapDeploy Free** | **Yes** | **Yes** (GitHub/Email) | **Yes** (`backend/Dockerfile`) | Ephemeral disk, limited RAM/100 hrs/mo | Auto-sleeps when idle | **Cloud-only fallback (720p / short clips)** |
+| **Personal PC + Cloudflare Quick Tunnel** | **Yes** | **Yes** (No card, no account needed for Quick Tunnel) | **Yes** (Full local CPU/GPU) | Full local RAM & **persistent disk** | PC must be on during editing | **Best & Only Full-Power ₹0 Option** |
 
 ---
 
 ## Explicit Architectural Verdict
 
-**No permanently available, 24/7 cloud backend with persistent video storage and sufficient RAM for unrestricted 1080p FFmpeg `vidstab` processing exists at ₹0/month without a credit card.**
+**A permanent, 24/7 cloud backend with persistent video storage and enough RAM for unrestricted 1080p FFmpeg + OpenCV processing is impossible at ₹0/month without payment details.**
 
-### Two Viable ₹0/Month Deployment Modes
+### Recommended Solution: Vercel Hobby + Personal PC + Cloudflare Quick Tunnel (₹0/mo, Zero Card)
+1. **Frontend:** Host `frontend/` on **Vercel Hobby** (`tripmotion-ai-vercel` connected to `imkpraveen/tripmotion-ai`, Root Directory = `frontend`).
+2. **Backend:** Run [`scripts/start-local-studio.sh`](file:///home/antigravity/imkpraveen/tripmotion-ai/scripts/start-local-studio.sh) (macOS/Linux) or [`scripts/start-local-studio.ps1`](file:///home/antigravity/imkpraveen/tripmotion-ai/scripts/start-local-studio.ps1) (Windows) on your personal computer.
+   - Starts FastAPI + FFmpeg + OpenCV on port `8000` with `TRIPMOTION_ACCESS_TOKEN`.
+   - Opens an HTTPS `cloudflared tunnel --url http://localhost:8000` URL with **no credit card and no Cloudflare account required**.
+3. **Trade-off:** Your computer must be powered on while you edit from Android; in exchange, you get **100% of TripMotion AI's features** (1080×1920 `vidstab`, `xfade`, 500 MB uploads, permanent storage) at **strictly ₹0/month**.
 
-#### Mode 1: Cloud-Only (No PC Needed) — Vercel Hobby + Render Free (`render.yaml`)
-- **Frontend:** `tripmotion-ai-vercel` on Vercel Hobby (`frontend/`).
-- **Backend:** Render Free Web Service using `render.yaml` (`backend/Dockerfile`).
-- **What works:** Android access anytime without your PC on; project creation, photo analysis, story generation, short/720p clip processing, and MP4 downloads.
-- **What is constrained:** 512 MB RAM (1080p 2-pass `vidstab` on large videos may OOM), 15-minute sleep cold starts (~50s), and ephemeral disk (files are lost on sleep/redeploy).
-
-#### Mode 2: Full-Power Zero-Cost — Vercel Hobby + Personal PC + Cloudflare Tunnel
-- **Frontend:** `tripmotion-ai-vercel` on Vercel Hobby.
-- **Backend:** `scripts/start-local-studio.sh` (or `.ps1`) on your computer.
-- **What works:** Everything — full 1080×1920 `vidstab`, `xfade` transitions, 500 MB uploads, and permanent local storage — at ₹0/month, whenever your PC is running.
-
----
-
-## Splitting API vs. Video Processing Evaluation
-Splitting the backend into a lightweight API (e.g., Vercel/Render) + on-demand worker (e.g., GitHub Actions) **does not solve** the ₹0/month cloud limitation because:
-1. GitHub Actions cannot serve synchronous `/media/*` streams and using it as an app compute backend violates its Acceptable Use Policy.
-2. Any split worker still requires **persistent shared object storage** (>50 MB video files) to pass inputs/outputs, and free object stores (Cloudflare R2, Backblaze B2) require a payment card on file.
+### Alternative Cloud-Only Fallback (PC Off, Zero Card): Zeabur / SnapDeploy Free
+- Both accept `backend/Dockerfile` without a credit card, but have **ephemeral disks** (uploaded/exported videos vanish on sleep/restart), **auto-sleep**, and **tight RAM/hour quotas** — suitable only for quick 720p/short-clip experiments where you download the MP4 immediately.
