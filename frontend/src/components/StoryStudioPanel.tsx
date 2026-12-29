@@ -13,6 +13,7 @@ interface Props {
 
 export function StoryStudioPanel({ project, onProjectUpdated, onExportStory }: Props) {
   const [captionStyle, setCaptionStyle] = useState<CaptionStyle>("aesthetic");
+  const [theme, setTheme] = useState<string>("cinematic_dark");
   const [maxSlides, setMaxSlides] = useState(6);
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -25,6 +26,7 @@ export function StoryStudioPanel({ project, onProjectUpdated, onExportStory }: P
     try {
       const seq = await api.generateStory(project.id, {
         caption_style: captionStyle,
+        theme,
         max_slides: maxSlides,
       });
       setSlides(seq.slides);
@@ -38,7 +40,7 @@ export function StoryStudioPanel({ project, onProjectUpdated, onExportStory }: P
     if (!activeStory) return;
     setSaving(true);
     try {
-      const updated = await api.updateStory(project.id, activeStory.id, { slides });
+      const updated = await api.updateStory(project.id, activeStory.id, { theme, slides });
       setSlides(updated.slides);
       await onProjectUpdated();
     } finally {
@@ -59,6 +61,17 @@ export function StoryStudioPanel({ project, onProjectUpdated, onExportStory }: P
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <select
+            value={theme}
+            onChange={(e) => setTheme(e.target.value)}
+            className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white outline-none"
+          >
+            <option value="cinematic_dark">Cinematic Dark Theme</option>
+            <option value="warm_editorial">Warm Editorial Theme</option>
+            <option value="minimal_mono">Minimal Mono Theme</option>
+            <option value="vibrant_pop">Vibrant Pop Theme</option>
+          </select>
+
           <select
             value={captionStyle}
             onChange={(e) => setCaptionStyle(e.target.value as CaptionStyle)}

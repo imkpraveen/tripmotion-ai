@@ -145,6 +145,11 @@ export const api = {
     payload: { name?: string; clips?: TimelineClip[]; music?: MusicConfig; captions?: CaptionBundle | null }
   ) => request<ReelProject>(`/api/projects/${projectId}/reels/${reelId}`, { method: "PATCH", body: JSON.stringify(payload) }),
 
+  regenerateClip: (projectId: string, reelId: string, clipId: string) =>
+    request<ReelProject>(`/api/projects/${projectId}/reels/${reelId}/clips/${clipId}/regenerate`, {
+      method: "POST",
+    }),
+
   generateCaptions: (projectId: string, style: CaptionStyle) =>
     request<CaptionBundle>(`/api/projects/${projectId}/captions/generate`, {
       method: "POST",
@@ -153,13 +158,13 @@ export const api = {
 
   generateStory: (
     projectId: string,
-    payload: { caption_style: CaptionStyle; max_slides: number; music_track_id?: string | null }
+    payload: { caption_style: CaptionStyle; theme?: string; max_slides: number; music_track_id?: string | null }
   ) => request<StorySequence>(`/api/projects/${projectId}/stories/generate`, { method: "POST", body: JSON.stringify(payload) }),
 
   updateStory: (
     projectId: string,
     storyId: string,
-    payload: { title?: string; slides?: StorySlide[]; music?: MusicConfig }
+    payload: { title?: string; theme?: string; slides?: StorySlide[]; music?: MusicConfig }
   ) => request<StorySequence>(`/api/projects/${projectId}/stories/${storyId}`, { method: "PATCH", body: JSON.stringify(payload) }),
 
   startExport: (

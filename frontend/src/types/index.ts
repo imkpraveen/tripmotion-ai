@@ -39,6 +39,7 @@ export interface PhotoAnalysis {
   brightness: number;
   contrast: number;
   color_vibrancy: number;
+  aesthetic_score?: number;
   face_count: number;
   scene_tags: string[];
   orientation: string;
@@ -49,9 +50,11 @@ export interface PhotoAnalysis {
 
 export interface VideoAnalysis {
   scene_timestamps: number[];
+  important_frames?: string[];
   best_segment_start: number;
   best_segment_end: number;
   shake_score: number;
+  motion_pattern?: string;
   needs_stabilization: boolean;
   motion_blur_score: number;
   is_low_quality: boolean;
@@ -68,6 +71,7 @@ export interface StabilizationResult {
   stabilized_path: string | null;
   original_shake_score: number;
   post_shake_score: number | null;
+  crop_applied_pct?: number;
   message: string;
 }
 

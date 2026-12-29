@@ -77,7 +77,7 @@ def export_story_sequence(
     for slide in story.slides:
         slide_filename = f"story_{export_id}_slide_{slide.order:02d}.mp4"
         slide_out = storage.get_derived_path(project.id, "exports", slide_filename)
-        render_story_slide(project, slide, slide_out, width=width, height=height, crf=crf)
+        render_story_slide(project, slide, slide_out, width=width, height=height, crf=crf, theme=story.theme)
         slide_paths.append(slide_out)
         slide_urls.append(storage.to_public_url(slide_out))
 

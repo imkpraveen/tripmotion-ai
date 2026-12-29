@@ -2,9 +2,9 @@
 
 1. **Create a Travel Project**: Enter trip name (e.g., *Kerala Solo Trip*), comma-separated locations (*Fort Kochi, Munnar, Alleppey*), travel dates, and default style.
 2. **Upload Media**: Drag and drop photos (`JPG`, `JPEG`, `PNG`, `WEBP`, `HEIC`) and videos (`MP4`, `MOV`, `MKV`, `WEBM`), or upload an entire trip folder.
-3. **AI Media Intelligence**: Click **Analyze Media with AI** to inspect blur, exposure, faces, scenic themes, near-duplicate photos, camera shake, and recommended clips. Override any selection with **Include / Exclude**.
-4. **Intelligent Video Stabilization**: Open **Stabilization Lab**, choose *Low / Medium / High* intensity, and stabilize shaky clips with before-and-after previews.
-5. **AI Editing Studio**: Pick an editing style (*Cinematic Travel*, *Instagram Trending*, *Emotional Memories*, *Adventure Style*, *Minimal Aesthetic*), select or upload music, and click **Generate AI Reel** or **Generate 3 Variations**.
-6. **Manual Editing**: Reorder clips, adjust durations, change color grades or transitions, edit captions, and click **Apply & Render Preview**.
-7. **Instagram Story Studio**: Generate a multi-slide 9:16 story sequence, customize each slide's headline/caption/location, and export individual slides or a combined MP4.
+3. **AI Media Intelligence**: Click **Analyze Media with AI** to inspect blur, aesthetic/composition score, faces, scenic themes (beaches, temples, architecture, nature, mountains, sunset, night), near-duplicate photos, camera shake & motion pattern (`static`, `smooth_pan`, `shaky_handheld`), important video key frames, and recommended narrative sequence. Override any selection with **Include / Exclude**.
+4. **Intelligent Video Stabilization**: Open **Stabilization Lab**, choose *Low / Medium / High* intensity, and stabilize shaky clips via 2-pass FFmpeg `vidstab` (with OpenCV optical-flow affine smoothing + intelligent border crop fallback, and `deshake` fallback) with before-and-after previews.
+5. **AI Editing Studio**: Pick an editing style (*Cinematic Travel Film*, *Instagram Trending Reel*, *Emotional Travel Memories*, *Adventure Style*, *Minimal Aesthetic*), select or upload music, and click **Generate AI Reel** or **Generate 3 Variations**. Each engine uses distinct `xfade` transitions, pacing, color grading, and animated typography.
+6. **Manual Editing & Refinement**: Replace individual clips, click **Regenerate Scene** to swap in the next-best media, reorder clips, adjust durations, change color grades or transitions, edit captions, and click **Apply & Render Preview**.
+7. **Instagram Story Studio**: Choose a visual theme (*Cinematic Dark*, *Warm Editorial*, *Minimal Mono*, *Vibrant Pop*), generate a multi-slide 9:16 story sequence, customize each slide's headline/caption/location, and export individual 1080×1920 MP4 slides or a combined MP4.
 8. **Export Center**: Export 1080×1920 Reels, 1080×1920 Stories, or 1920×1080 Landscape MP4s and download directly.

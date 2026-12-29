@@ -23,7 +23,7 @@ from app.models.schemas import (
 from app.services.audio_service import ensure_builtin_tracks, save_custom_music
 from app.services.caption_engine import generate_captions
 from app.services.project_store import project_store
-from app.services.reel_generator import build_reel_project, render_reel_video
+from app.services.reel_generator import build_reel_project, regenerate_clip_in_reel, render_reel_video
 from app.services.story_generator import generate_story_sequence, render_story_slide
 from app.storage.local import storage
 
@@ -39,6 +39,7 @@ class UpdateReelRequest(BaseModel):
 
 class UpdateStoryRequest(BaseModel):
     title: str | None = None
+    theme: str | None = None
     slides: list[StorySlide] | None = None
     music: MusicConfig | None = None
 
@@ -235,6 +236,27 @@ async def update_reel_and_preview(project_id: str, reel_id: str, payload: Update
     return reel
 
 
+@router.post("/projects/{project_id}/reels/{reel_id}/clips/{clip_id}/regenerate", response_model=ReelProject)
+async def regenerate_reel_scene(project_id: str, reel_id: str, clip_id: str) -> ReelProject:
+    project = project_store.get_project(project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    reel = next((r for r in project.reels if r.id == reel_id), None)
+    if not reel:
+        raise HTTPException(status_code=404, detail="Reel not found")
+    try:
+        reel = regenerate_clip_in_reel(project, reel, clip_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    w, h = (720, 1280) if reel.aspect_ratio.value == "9:16" else (1280, 720)
+    preview_path = storage.get_derived_path(project_id, "previews", f"reel_{reel.id}.mp4")
+    await asyncio.to_thread(render_reel_video, project, reel, preview_path, w, h, 24, "veryfast")
+    reel.preview_url = f"{storage.to_public_url(preview_path)}?v={int(datetime.now().timestamp())}"
+    project_store.save_project(project)
+    return reel
+
+
 @router.post("/projects/{project_id}/captions/generate", response_model=CaptionBundle)
 def regenerate_captions(project_id: str, payload: RegenerateCaptionsRequest) -> CaptionBundle:
     project = project_store.get_project(project_id)
@@ -257,11 +279,11 @@ async def generate_story(project_id: str, payload: GenerateStoryRequest) -> Stor
         payload.caption_style,
         payload.max_slides,
         payload.music_track_id,
+        payload.theme,
     )
-    # Render first 2 slides immediately for crisp preview, or all slides
     for slide in story.slides:
         out_p = storage.get_derived_path(project_id, "previews", f"story_{story.id}_s{slide.order}.mp4")
-        await asyncio.to_thread(render_story_slide, project, slide, out_p, 540, 960, 24)
+        await asyncio.to_thread(render_story_slide, project, slide, out_p, 540, 960, 24, story.theme)
     project.stories.insert(0, story)
     project_store.save_project(project)
     return story
@@ -277,11 +299,13 @@ async def update_story(project_id: str, story_id: str, payload: UpdateStoryReque
         raise HTTPException(status_code=404, detail="Story sequence not found")
     if payload.title is not None:
         story.title = payload.title
+    if payload.theme is not None:
+        story.theme = payload.theme
     if payload.slides is not None:
         story.slides = payload.slides
         for slide in story.slides:
             out_p = storage.get_derived_path(project_id, "previews", f"story_{story.id}_s{slide.order}.mp4")
-            await asyncio.to_thread(render_story_slide, project, slide, out_p, 540, 960, 24)
+            await asyncio.to_thread(render_story_slide, project, slide, out_p, 540, 960, 24, story.theme)
     if payload.music is not None:
         story.music = payload.music
     project_store.save_project(project)

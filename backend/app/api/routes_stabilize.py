@@ -15,6 +15,7 @@ router = APIRouter(prefix="/api/projects/{project_id}/stabilize", tags=["stabili
 class StabilizeClipRequest(BaseModel):
     intensity: StabilizationIntensity = StabilizationIntensity.MEDIUM
     force: bool = False
+    prefer_method: str | None = None
 
 
 @router.get("/capabilities")
@@ -32,7 +33,7 @@ async def stabilize_single_clip(project_id: str, media_id: str, payload: Stabili
     if not target:
         raise HTTPException(status_code=404, detail="Media item not found")
 
-    res = await asyncio.to_thread(stabilize_video_item, target, payload.intensity, payload.force)
+    res = await asyncio.to_thread(stabilize_video_item, target, payload.intensity, payload.force, payload.prefer_method)
     target.stabilization = res
     project_store.save_project(project)
     return target

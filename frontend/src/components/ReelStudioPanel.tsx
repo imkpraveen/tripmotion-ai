@@ -534,9 +534,52 @@ export function ReelStudioPanel({ project, onProjectUpdated, onExportRequested }
 
               {selectedClip && (
                 <div className="mt-5 border-t border-zinc-800/80 pt-4">
-                  <h5 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                    Clip #{selectedClipIdx + 1} Adjustments — {selectedClip.filename}
-                  </h5>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h5 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                      Clip #{selectedClipIdx + 1} Adjustments — {selectedClip.filename}
+                    </h5>
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={selectedClip.media_id}
+                        onChange={(e) => {
+                          const m = project.media_items.find((x) => x.id === e.target.value);
+                          if (!m) return;
+                          updateClip(selectedClipIdx, {
+                            media_id: m.id,
+                            media_type: m.media_type,
+                            filename: m.filename,
+                            source_url: m.stabilization.stabilized_url || m.original_url,
+                            thumbnail_url: m.thumbnail_url,
+                          });
+                        }}
+                        className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-200"
+                        title="Replace this clip with another uploaded file"
+                      >
+                        {project.media_items.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            Replace: {m.filename}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        onClick={async () => {
+                          if (!activeReel) return;
+                          setRenderingPreview(true);
+                          try {
+                            await api.regenerateClip(project.id, activeReel.id, selectedClip.clip_id);
+                            await onProjectUpdated();
+                          } finally {
+                            setRenderingPreview(false);
+                          }
+                        }}
+                        disabled={renderingPreview}
+                        className="flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-300 hover:bg-amber-500/20 disabled:opacity-40"
+                      >
+                        <Sparkles className="h-3 w-3" />
+                        Regenerate Scene
+                      </button>
+                    </div>
+                  </div>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     <div>
                       <label className="mb-1 block text-[11px] text-zinc-400">Caption Overlay</label>

@@ -1,4 +1,4 @@
-"""Instagram Story Studio: Coherent 9:16 multi-slide travel story generator."""
+"""Instagram Story Studio: Coherent 9:16 multi-slide travel story generator with consistent visual themes."""
 
 from __future__ import annotations
 
@@ -26,14 +26,45 @@ from app.storage.local import storage
 
 _STORY_TEMPLATES = [
     ("Travel Begins", "A Journey Begins", ["landscape", "travel_moment", "architecture"]),
-    ("Exploring the Destination", "Exploring {place}", ["architecture", "waterfront", "travel_moment"]),
+    ("Exploring the Destination", "Exploring {place}", ["architecture", "temple", "waterfront"]),
     ("Beautiful Moments", "Quiet Moments", ["portrait", "people", "travel_moment"]),
     ("Nature and Landscapes", "Into Nature", ["nature", "mountains", "landscape"]),
-    ("Temple and Cultural Experiences", "Culture & Heritage", ["architecture", "people"]),
+    ("Temple and Cultural Experiences", "Culture & Heritage", ["temple", "architecture", "people"]),
     ("Food and Local Experiences", "Local Flavors & Streets", ["travel_moment", "people"]),
     ("Sunset and Evening", "Golden Hour", ["sunset", "beach", "waterfront"]),
     ("Travel Memories", "Memories That Stay", ["landscape", "sunset", "people"]),
 ]
+
+_THEME_CONFIG: dict[str, dict] = {
+    "cinematic_dark": {
+        "color_grade": ColorGradePreset.CINEMATIC_TEAL_ORANGE,
+        "box_color": "black@0.55",
+        "loc_color": "0xFDE68A",
+        "headline_color": "white",
+        "vignette": True,
+    },
+    "warm_editorial": {
+        "color_grade": ColorGradePreset.WARM_GOLDEN_HOUR,
+        "box_color": "0x291D0E@0.55",
+        "loc_color": "0xFCD34D",
+        "headline_color": "0xFFFBEB",
+        "vignette": True,
+    },
+    "minimal_mono": {
+        "color_grade": ColorGradePreset.MOODY_FILM,
+        "box_color": "black@0.45",
+        "loc_color": "0xD4D4D8",
+        "headline_color": "white",
+        "vignette": False,
+    },
+    "vibrant_pop": {
+        "color_grade": ColorGradePreset.VIBRANT_TRAVEL,
+        "box_color": "0x1E1B4B@0.55",
+        "loc_color": "0x38BDF8",
+        "headline_color": "white",
+        "vignette": False,
+    },
+}
 
 
 def _pick_media_for_template(
@@ -62,10 +93,12 @@ def generate_story_sequence(
     caption_style: CaptionStyle = CaptionStyle.AESTHETIC,
     max_slides: int = 8,
     music_track_id: str | None = None,
+    theme: str = "cinematic_dark",
 ) -> StorySequence:
     """Generate a coherent sequence of 9:16 Instagram Story slides grounded in project media."""
     ensure_builtin_tracks()
     analyze_project_media(project.media_items)
+    theme_cfg = _THEME_CONFIG.get(theme, _THEME_CONFIG["cinematic_dark"])
 
     pool = sorted(
         [m for m in project.media_items if m.user_override_include is not False],
@@ -119,7 +152,7 @@ def generate_story_sequence(
                 location_label=loc_label,
                 duration=4.0 if item.media_type == MediaType.PHOTO else min(5.0, max(2.5, item.duration or 4.0)),
                 transition=TransitionType.CROSSFADE,
-                color_grade=ColorGradePreset.WARM_GOLDEN_HOUR,
+                color_grade=theme_cfg["color_grade"],
             )
         )
 
@@ -135,6 +168,7 @@ def generate_story_sequence(
         id=str(uuid.uuid4()),
         project_id=project.id,
         title=f"{project.name} — Story Sequence",
+        theme=theme,
         slides=slides,
         music=music_cfg,
         created_at=datetime.now(timezone.utc).isoformat(),
@@ -148,8 +182,9 @@ def render_story_slide(
     width: int = 720,
     height: int = 1280,
     crf: int = 21,
+    theme: str = "cinematic_dark",
 ) -> Path:
-    """Render a single 9:16 Instagram Story slide MP4."""
+    """Render a single 9:16 Instagram Story slide MP4 with animated typography and consistent theme."""
     media_map = {m.id: m for m in project.media_items}
     item = media_map.get(slide.media_id)
     if not item:
@@ -161,23 +196,28 @@ def render_story_slide(
         else Path(item.original_path)
     )
 
+    theme_cfg = _THEME_CONFIG.get(theme, _THEME_CONFIG["cinematic_dark"])
     font_path = find_system_font()
     grade = _color_grade_filter(slide.color_grade)
+    vignette_f = ",vignette=PI/6" if theme_cfg["vignette"] else ""
+    dur = max(2.0, slide.duration)
+    alpha_expr = f"if(lt(t,0.45),t/0.45,if(gt(t,{dur - 0.45:.2f}),({dur:.2f}-t)/0.45,1))"
+
     text_filter = ""
     if font_path:
         esc_h = _escape_drawtext(slide.headline[:40])
         esc_c = _escape_drawtext(slide.caption[:55])
         esc_l = _escape_drawtext(slide.location_label[:28])
+        box_c = theme_cfg["box_color"]
         text_filter = (
-            f",drawtext=fontfile='{font_path}':text='{esc_l}':fontcolor=0xFDE68A:fontsize={max(18, width // 34)}"
-            f":box=1:boxcolor=black@0.45:boxborderw=8:x=(w-text_w)/2:y=h*0.10"
-            f",drawtext=fontfile='{font_path}':text='{esc_h}':fontcolor=white:fontsize={max(28, width // 19)}"
-            f":box=1:boxcolor=black@0.45:boxborderw=10:x=(w-text_w)/2:y=h*0.76"
-            f",drawtext=fontfile='{font_path}':text='{esc_c}':fontcolor=0xE2E8F0:fontsize={max(20, width // 30)}"
-            f":box=1:boxcolor=black@0.45:boxborderw=8:x=(w-text_w)/2:y=h*0.84"
+            f",drawtext=fontfile='{font_path}':text='{esc_l}':fontcolor={theme_cfg['loc_color']}:fontsize={max(18, width // 34)}:alpha='{alpha_expr}'"
+            f":box=1:boxcolor={box_c}:boxborderw=10:x=(w-text_w)/2:y=h*0.10"
+            f",drawtext=fontfile='{font_path}':text='{esc_h}':fontcolor={theme_cfg['headline_color']}:fontsize={max(28, width // 19)}:alpha='{alpha_expr}'"
+            f":box=1:boxcolor={box_c}:boxborderw=12:x=(w-text_w)/2:y=h*0.75"
+            f",drawtext=fontfile='{font_path}':text='{esc_c}':fontcolor=0xE2E8F0:fontsize={max(20, width // 30)}:alpha='{alpha_expr}'"
+            f":box=1:boxcolor={box_c}:boxborderw=9:x=(w-text_w)/2:y=h*0.84"
         )
 
-    dur = max(2.0, slide.duration)
     if item.media_type == MediaType.PHOTO:
         fps = 30
         frames = int(dur * fps)
@@ -185,7 +225,7 @@ def render_story_slide(
             f"scale={width * 2}:{height * 2}:force_original_aspect_ratio=increase,"
             f"crop={width * 2}:{height * 2},"
             f"zoompan=z='min(zoom+0.001,1.10)':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={width}x{height}:fps={fps},"
-            f"{grade}{text_filter},format=yuv420p"
+            f"{grade}{vignette_f}{text_filter},format=yuv420p"
         )
         cmd = [
             "ffmpeg", "-y", "-loop", "1", "-i", str(src), "-t", f"{dur:.2f}",
@@ -194,7 +234,7 @@ def render_story_slide(
     else:
         vf = (
             f"scale={width}:{height}:force_original_aspect_ratio=increase,"
-            f"crop={width}:{height},fps=30,{grade}{text_filter},format=yuv420p"
+            f"crop={width}:{height},fps=30,{grade}{vignette_f}{text_filter},format=yuv420p"
         )
         cmd = [
             "ffmpeg", "-y", "-t", f"{dur:.2f}", "-i", str(src),

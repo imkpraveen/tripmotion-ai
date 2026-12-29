@@ -29,6 +29,7 @@ npm run build
 - `POST /api/projects/{id}/reels/generate` — Generate an AI Travel Reel
 - `POST /api/projects/{id}/reels/variations` — Generate 3 creative variations
 - `PATCH /api/projects/{id}/reels/{reel_id}` — Apply manual timeline edits & re-render preview
-- `POST /api/projects/{id}/stories/generate` — Generate a 9:16 Instagram Story sequence
+- `POST /api/projects/{id}/reels/{reel_id}/clips/{clip_id}/regenerate` — Replace & regenerate a single scene
+- `POST /api/projects/{id}/stories/generate` — Generate a 9:16 Instagram Story sequence with visual theme
 - `POST /api/projects/{id}/exports` — Start 1080p MP4 export job
 - `GET /api/jobs/{job_id}` — Poll background job progress

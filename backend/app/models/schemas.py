@@ -89,6 +89,7 @@ class PhotoAnalysis(BaseModel):
     brightness: float = 0.0
     contrast: float = 0.0
     color_vibrancy: float = 0.0
+    aesthetic_score: float = 0.0
     face_count: int = 0
     scene_tags: list[str] = Field(default_factory=list)
     orientation: str = "landscape"
@@ -99,9 +100,11 @@ class PhotoAnalysis(BaseModel):
 
 class VideoAnalysis(BaseModel):
     scene_timestamps: list[float] = Field(default_factory=list)
+    important_frames: list[str] = Field(default_factory=list)
     best_segment_start: float = 0.0
     best_segment_end: float = 3.0
     shake_score: float = 0.0
+    motion_pattern: str = "static"  # static, smooth_pan, shaky_handheld
     needs_stabilization: bool = False
     motion_blur_score: float = 0.0
     is_low_quality: bool = False
@@ -112,12 +115,13 @@ class VideoAnalysis(BaseModel):
 
 class StabilizationResult(BaseModel):
     status: str = "not_needed"  # not_needed, stabilized, failed, pending
-    method: str | None = None  # vidstab, deshake, none
+    method: str | None = None  # vidstab, opencv, deshake, none
     intensity: StabilizationIntensity = StabilizationIntensity.MEDIUM
     stabilized_url: str | None = None
     stabilized_path: str | None = None
     original_shake_score: float = 0.0
     post_shake_score: float | None = None
+    crop_applied_pct: float = 0.0
     message: str = ""
 
 
@@ -154,6 +158,7 @@ class AnalysisReport(BaseModel):
     blurry_clips: list[MediaItem]
     duplicate_photos: list[MediaItem]
     recommended_for_reel: list[MediaItem]
+    recommended_sequence: list[str] = Field(default_factory=list)
     detected_scenes: list[str]
     generated_at: str
 
@@ -237,6 +242,7 @@ class StorySequence(BaseModel):
     id: str
     project_id: str
     title: str
+    theme: str = "cinematic_dark"  # cinematic_dark, warm_editorial, minimal_mono, vibrant_pop
     slides: list[StorySlide] = Field(default_factory=list)
     music: MusicConfig = Field(default_factory=MusicConfig)
     combined_preview_url: str | None = None
@@ -293,6 +299,7 @@ class GenerateVariationsRequest(BaseModel):
 
 class GenerateStoryRequest(BaseModel):
     caption_style: CaptionStyle = CaptionStyle.AESTHETIC
+    theme: str = "cinematic_dark"
     max_slides: int = Field(default=8, ge=3, le=12)
     music_track_id: str | None = None
 

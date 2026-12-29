@@ -20,8 +20,8 @@ from app.models.schemas import (
     StabilizationResult,
     VideoAnalysis,
 )
+from app.storage.local import storage
 
-# Load OpenCV built-in Haar cascade for face detection
 _FACE_CASCADE_PATH = str(Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml")
 _face_cascade = cv2.CascadeClassifier(_FACE_CASCADE_PATH)
 
@@ -40,35 +40,63 @@ def hamming_distance(hex1: str, hex2: str) -> int:
     return bin(int(hex1, 16) ^ int(hex2, 16)).count("1")
 
 
+def compute_aesthetic_score(bgr_img: np.ndarray, blur_score: float, face_count: int) -> float:
+    """Compute visual attractiveness using Hasler-Susstrunk colorfulness, dynamic range, and rule-of-thirds balance."""
+    b, g, r = cv2.split(bgr_img.astype(np.float32))
+    rg = np.abs(r - g)
+    yb = np.abs(0.5 * (r + g) - b)
+    std_root = np.sqrt(np.std(rg) ** 2 + np.std(yb) ** 2)
+    mean_root = np.sqrt(np.mean(rg) ** 2 + np.mean(yb) ** 2)
+    colorfulness = float(std_root + 0.3 * mean_root)  # typically 0..100+
+
+    gray = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2GRAY)
+    p5, p95 = np.percentile(gray, [5, 95])
+    dynamic_range = float(p95 - p5) / 255.0 * 100.0
+
+    # Rule-of-thirds subject energy: check edge density near the 4 power points
+    edges = cv2.Canny(gray, 70, 160)
+    h, w = gray.shape
+    thirds_band = np.zeros_like(edges, dtype=bool)
+    for ry in (h // 3, (2 * h) // 3):
+        thirds_band[max(0, ry - h // 10) : min(h, ry + h // 10), :] = True
+    for rx in (w // 3, (2 * w) // 3):
+        thirds_band[:, max(0, rx - w // 10) : min(w, rx + w // 10)] = True
+    thirds_energy = float(np.mean(edges[thirds_band] > 0)) if np.any(thirds_band) else 0.0
+
+    color_pts = min(colorfulness / 65.0, 1.0) * 35.0
+    dr_pts = min(dynamic_range / 75.0, 1.0) * 25.0
+    comp_pts = min(thirds_energy / 0.12, 1.0) * 20.0
+    sharp_pts = min(blur_score / 200.0, 1.0) * 15.0
+    face_pts = 5.0 if face_count > 0 else 0.0
+    return round(min(100.0, color_pts + dr_pts + comp_pts + sharp_pts + face_pts), 1)
+
+
 def classify_scene_tags(bgr_img: np.ndarray, face_count: int) -> list[str]:
-    """Classify travel scene categories from color, texture, edge density, and spatial layout."""
+    """Classify travel scene categories: beach, waterfront, mountains, nature, temples, architecture, sunset, night."""
     tags: list[str] = []
     hsv = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2HSV)
     h, s, v = cv2.split(hsv)
     height, width = bgr_img.shape[:2]
 
     mean_v = float(np.mean(v))
-
-    # Top third vs bottom third analysis
     top_h = h[: height // 3, :]
     top_s = s[: height // 3, :]
     top_v = v[: height // 3, :]
     bot_h = h[2 * height // 3 :, :]
 
-    # Blue sky / water detection (OpenCV Hue for blue ~ 90-130)
     blue_top_ratio = float(np.mean((top_h >= 90) & (top_h <= 130) & (top_s > 40) & (top_v > 70)))
     blue_bot_ratio = float(np.mean((bot_h >= 85) & (bot_h <= 130) & (s[2 * height // 3 :, :] > 35)))
-
-    # Green nature / foliage (Hue 35-85)
     green_ratio = float(np.mean((h >= 35) & (h <= 85) & (s > 35) & (v > 35)))
-
-    # Warm golden / sunset tones (Hue 0-28 or 165-180)
     warm_ratio = float(np.mean(((h <= 28) | (h >= 165)) & (s > 80) & (v > 90)))
+    ochre_stone_ratio = float(np.mean((h >= 10) & (h <= 30) & (s >= 45) & (s <= 170) & (v >= 60)))
 
-    # Edge density for architecture/temples/buildings
     gray = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2GRAY)
     edges = cv2.Canny(gray, 80, 180)
     edge_density = float(np.mean(edges > 0))
+    # Left-right symmetry check for temples/monuments
+    left_half = gray[:, : width // 2]
+    right_flipped = cv2.flip(gray[:, width - width // 2 :], 1)
+    sym_diff = float(np.mean(cv2.absdiff(left_half, right_flipped))) / 255.0
 
     if face_count > 0:
         tags.append("people" if face_count > 1 else "portrait")
@@ -84,7 +112,10 @@ def classify_scene_tags(bgr_img: np.ndarray, face_count: int) -> list[str]:
         tags.append("sunset")
     if mean_v < 65:
         tags.append("night")
-    if edge_density > 0.11 and green_ratio < 0.25:
+    if edge_density > 0.08 and ochre_stone_ratio > 0.22 and sym_diff < 0.28:
+        tags.append("temple")
+        tags.append("architecture")
+    elif edge_density > 0.11 and green_ratio < 0.25:
         tags.append("architecture")
     if not tags:
         tags.append("travel_moment")
@@ -92,26 +123,25 @@ def classify_scene_tags(bgr_img: np.ndarray, face_count: int) -> list[str]:
         if "landscape" not in tags:
             tags.append("landscape")
 
-    # Preserve order, deduplicate
     return list(dict.fromkeys(tags))
 
 
 def analyze_photo(item: MediaItem) -> PhotoAnalysis:
-    """Analyze a photograph for blur, brightness, contrast, vibrancy, faces, scene, and dHash."""
+    """Analyze a photograph for blur, brightness, contrast, vibrancy, aesthetic score, faces, scene, and dHash."""
     path = Path(item.original_path)
     with Image.open(path) as pil_img:
         pil_img = ImageOps.exif_transpose(pil_img).convert("RGB")
         rgb = np.array(pil_img)
 
     bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-    # Resize for fast, consistent analysis
     max_dim = 640
     h_orig, w_orig = bgr.shape[:2]
     scale = min(max_dim / max(h_orig, w_orig), 1.0)
-    if scale < 1.0:
-        bgr_small = cv2.resize(bgr, (int(w_orig * scale), int(h_orig * scale)), interpolation=cv2.INTER_AREA)
-    else:
-        bgr_small = bgr
+    bgr_small = (
+        cv2.resize(bgr, (int(w_orig * scale), int(h_orig * scale)), interpolation=cv2.INTER_AREA)
+        if scale < 1.0
+        else bgr
+    )
 
     gray = cv2.cvtColor(bgr_small, cv2.COLOR_BGR2GRAY)
     blur_score = float(cv2.Laplacian(gray, cv2.CV_64F).var())
@@ -125,17 +155,16 @@ def analyze_photo(item: MediaItem) -> PhotoAnalysis:
     faces = _face_cascade.detectMultiScale(gray, scaleFactor=1.15, minNeighbors=5, minSize=(28, 28))
     face_count = int(len(faces)) if faces is not None else 0
 
+    aesthetic_score = compute_aesthetic_score(bgr_small, blur_score, face_count)
     scene_tags = classify_scene_tags(bgr_small, face_count)
     orientation = "portrait" if item.height > item.width else ("square" if item.height == item.width else "landscape")
     dhash = compute_dhash(gray)
 
-    # Composite quality score (0..100)
-    sharpness_pts = min(blur_score / 220.0, 1.0) * 40.0
-    exposure_pts = max(0.0, 1.0 - abs(brightness - 52.0) / 52.0) * 20.0
-    contrast_pts = min(contrast / 55.0, 1.0) * 15.0
-    vibrancy_pts = min(color_vibrancy / 55.0, 1.0) * 15.0
-    subject_pts = 10.0 if (face_count > 0 or "landscape" in scene_tags or "sunset" in scene_tags) else 5.0
-    quality_score = round(min(100.0, sharpness_pts + exposure_pts + contrast_pts + vibrancy_pts + subject_pts), 1)
+    sharpness_pts = min(blur_score / 220.0, 1.0) * 35.0
+    exposure_pts = max(0.0, 1.0 - abs(brightness - 52.0) / 52.0) * 15.0
+    aesthetic_pts = (aesthetic_score / 100.0) * 35.0
+    subject_pts = 15.0 if (face_count > 0 or any(t in scene_tags for t in ("landscape", "sunset", "temple", "beach"))) else 7.0
+    quality_score = round(min(100.0, sharpness_pts + exposure_pts + aesthetic_pts + subject_pts), 1)
     if is_blurry:
         quality_score = round(min(quality_score, 42.0), 1)
 
@@ -145,6 +174,7 @@ def analyze_photo(item: MediaItem) -> PhotoAnalysis:
         brightness=round(brightness, 1),
         contrast=round(contrast, 1),
         color_vibrancy=round(color_vibrancy, 1),
+        aesthetic_score=aesthetic_score,
         face_count=face_count,
         scene_tags=scene_tags,
         orientation=orientation,
@@ -154,7 +184,7 @@ def analyze_photo(item: MediaItem) -> PhotoAnalysis:
 
 
 def analyze_video(item: MediaItem) -> VideoAnalysis:
-    """Analyze a video for scene changes, camera shake, motion blur, and best moments."""
+    """Analyze a video for scene changes, camera shake, motion pattern, important frames, and best moments."""
     path = Path(item.original_path)
     scene_timestamps: list[float] = []
 
@@ -178,7 +208,7 @@ def analyze_video(item: MediaItem) -> VideoAnalysis:
     prev_pts: np.ndarray | None = None
     shake_magnitudes: list[float] = []
     blur_scores: list[float] = []
-    frame_scores: list[tuple[float, float]] = []
+    frame_candidates: list[tuple[float, float, np.ndarray]] = []
     sample_tags: list[str] = []
 
     frame_idx = 0
@@ -195,7 +225,8 @@ def analyze_video(item: MediaItem) -> VideoAnalysis:
             t_sec = frame_idx / fps if fps > 0 else 0.0
             hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
             vibrancy = float(np.mean(hsv[:, :, 1])) / 255.0 * 100.0
-            frame_scores.append((t_sec, min(lap / 200.0, 1.0) * 60.0 + min(vibrancy / 60.0, 1.0) * 40.0))
+            score = min(lap / 200.0, 1.0) * 60.0 + min(vibrancy / 60.0, 1.0) * 40.0
+            frame_candidates.append((t_sec, score, frame.copy()))
 
             if not sample_tags:
                 faces = _face_cascade.detectMultiScale(gray, 1.2, 4, minSize=(20, 20))
@@ -204,7 +235,6 @@ def analyze_video(item: MediaItem) -> VideoAnalysis:
             if prev_gray is not None:
                 prev_c = prev_gray[18:-18, 32:-32]
                 curr_c = gray[18:-18, 32:-32]
-                # Optical flow corner tracking to measure inter-frame camera jitter
                 if prev_pts is None or len(prev_pts) < 12:
                     prev_pts = cv2.goodFeaturesToTrack(prev_c, maxCorners=60, qualityLevel=0.05, minDistance=12)
                 if prev_pts is not None and len(prev_pts) >= 6:
@@ -214,7 +244,6 @@ def analyze_video(item: MediaItem) -> VideoAnalysis:
                         good_old = prev_pts[status.flatten() == 1]
                         if len(good_new) >= 4:
                             deltas = good_new - good_old
-                            # High-frequency jitter = median displacement magnitude
                             mag = float(np.median(np.linalg.norm(deltas, axis=1)))
                             shake_magnitudes.append(mag)
                 else:
@@ -228,23 +257,48 @@ def analyze_video(item: MediaItem) -> VideoAnalysis:
     cap.release()
 
     avg_blur = float(np.mean(blur_scores)) if blur_scores else 80.0
-    # Estimate shake score 0.0 .. 1.0 (displacement > 12px on 320px width is very shaky)
     if len(shake_magnitudes) >= 2:
         diffs = np.abs(np.diff(shake_magnitudes))
-        raw_shake = float(np.median(shake_magnitudes)) * 0.25 + float(np.median(diffs)) * 1.4
+        med_mag = float(np.median(shake_magnitudes))
+        med_diff = float(np.median(diffs))
+        raw_shake = med_mag * 0.25 + med_diff * 1.4
         shake_score = round(min(1.0, raw_shake / 12.0), 3)
+        if shake_score >= settings.shake_threshold:
+            motion_pattern = "shaky_handheld"
+        elif med_mag >= 1.5:
+            motion_pattern = "smooth_pan"
+        else:
+            motion_pattern = "static"
     elif shake_magnitudes:
         shake_score = round(min(1.0, shake_magnitudes[0] / 12.0), 3)
+        motion_pattern = "shaky_handheld" if shake_score >= settings.shake_threshold else "static"
     else:
         shake_score = 0.0
+        motion_pattern = "static"
 
     needs_stabilization = shake_score >= settings.shake_threshold
     is_low_quality = avg_blur < (settings.blur_threshold * 0.65)
 
-    # Best segment selection (default 3.0s window around highest-scoring frame)
+    # Extract up to 3 visually distinct important key frames
+    important_frames: list[str] = []
+    if frame_candidates:
+        sorted_cands = sorted(frame_candidates, key=lambda x: x[1], reverse=True)
+        picked_times: list[float] = []
+        for t_sec, _, kf in sorted_cands:
+            if all(abs(t_sec - pt) >= 0.7 for pt in picked_times):
+                picked_times.append(t_sec)
+                kf_path = storage.get_derived_path(item.project_id, "keyframes", f"{item.id}_kf{len(important_frames)}.jpg")
+                h_f, w_f = kf.shape[:2]
+                sc = min(480 / max(h_f, w_f), 1.0)
+                kf_small = cv2.resize(kf, (int(w_f * sc), int(h_f * sc))) if sc < 1.0 else kf
+                cv2.imwrite(str(kf_path), kf_small, [cv2.IMWRITE_JPEG_QUALITY, 85])
+                important_frames.append(storage.to_public_url(kf_path))
+                if len(important_frames) >= 3:
+                    break
+
     seg_len = min(3.5, max(1.5, duration)) if duration > 0 else 3.0
-    if frame_scores:
-        best_t, _ = max(frame_scores, key=lambda x: x[1])
+    if frame_candidates:
+        best_t, _, _ = max(frame_candidates, key=lambda x: x[1])
         best_start = round(max(0.0, min(best_t - seg_len / 2.0, max(0.0, duration - seg_len))), 2)
         best_end = round(min(duration, best_start + seg_len), 2) if duration > 0 else round(best_start + seg_len, 2)
     else:
@@ -261,9 +315,11 @@ def analyze_video(item: MediaItem) -> VideoAnalysis:
 
     return VideoAnalysis(
         scene_timestamps=scene_timestamps,
+        important_frames=important_frames,
         best_segment_start=best_start,
         best_segment_end=best_end,
         shake_score=shake_score,
+        motion_pattern=motion_pattern,
         needs_stabilization=needs_stabilization,
         motion_blur_score=round(avg_blur, 2),
         is_low_quality=is_low_quality,
@@ -292,10 +348,9 @@ def analyze_project_media(items: list[MediaItem]) -> list[MediaItem]:
             except Exception as exc:
                 logger.exception("Analysis failed for %s: %s", item.filename, exc)
 
-    # Duplicate photo detection via perceptual dHash
     photos = [m for m in items if m.media_type == MediaType.PHOTO and m.photo_analysis]
     photos.sort(key=lambda m: m.photo_analysis.quality_score if m.photo_analysis else 0.0, reverse=True)
-    seen_hashes: list[tuple[str, str]] = []  # (media_id, dhash)
+    seen_hashes: list[tuple[str, str]] = []
     for photo in photos:
         pa = photo.photo_analysis
         if not pa:
@@ -309,6 +364,22 @@ def analyze_project_media(items: list[MediaItem]) -> list[MediaItem]:
             seen_hashes.append((photo.id, pa.perceptual_hash))
 
     return items
+
+
+def _narrative_rank(item: MediaItem) -> int:
+    """Assign a storytelling arc stage: 0=opening landscape/architecture, 1=exploration/nature/temple, 2=people/moments, 3=sunset/closing."""
+    tags = (
+        item.photo_analysis.scene_tags
+        if item.photo_analysis
+        else (item.video_analysis.scene_tags if item.video_analysis else [])
+    )
+    if any(t in tags for t in ("sunset", "night")):
+        return 3
+    if any(t in tags for t in ("people", "portrait")):
+        return 2
+    if any(t in tags for t in ("temple", "nature", "beach", "waterfront")):
+        return 1
+    return 0
 
 
 def build_analysis_report(project_id: str, items: list[MediaItem]) -> AnalysisReport:
@@ -334,7 +405,6 @@ def build_analysis_report(project_id: str, items: list[MediaItem]) -> AnalysisRe
     ]
     duplicate_photos = [p for p in photos if p.photo_analysis and p.photo_analysis.duplicate_of]
 
-    # Recommended clips for final reel (respecting user overrides)
     recommended: list[MediaItem] = []
     for m in items:
         if m.user_override_include is False:
@@ -350,12 +420,15 @@ def build_analysis_report(project_id: str, items: list[MediaItem]) -> AnalysisRe
                 recommended.append(m)
 
     recommended.sort(
-        key=lambda m: (
-            1000.0 if m.user_override_include else 0.0
-        )
+        key=lambda m: (1000.0 if m.user_override_include else 0.0)
         + (m.photo_analysis.quality_score if m.photo_analysis else (m.video_analysis.quality_score if m.video_analysis else 0.0)),
         reverse=True,
     )
+
+    # Order recommended items into a storytelling arc for editing
+    top_for_seq = recommended[:16]
+    seq_ordered = sorted(top_for_seq, key=_narrative_rank)
+    recommended_sequence = [m.id for m in seq_ordered]
 
     all_tags: list[str] = []
     for m in items:
@@ -376,6 +449,7 @@ def build_analysis_report(project_id: str, items: list[MediaItem]) -> AnalysisRe
         blurry_clips=blurry_clips,
         duplicate_photos=duplicate_photos,
         recommended_for_reel=recommended[:16],
+        recommended_sequence=recommended_sequence,
         detected_scenes=detected_scenes,
         generated_at=datetime.now(timezone.utc).isoformat(),
     )
