@@ -1,17 +1,40 @@
-# Free Cloud Deployment Plan (₹0 / Month)
+# Free Deployment Plan (₹0 / Month — Verified Eligibility)
 
-**Strict Constraint:** ₹0 monthly infrastructure cost, no credit card, no paid trials.
+**Strict Constraint:** ₹0/month infrastructure cost, no credit card, no paid trials.
 
-## Recommended Free Architecture
+## Provider Eligibility Audit (Verified)
 
-| Layer | Service | Monthly Cost | Credit Card Required? | Role |
-| --- | --- | --- | --- | --- |
-| **Frontend + PWA** | **Vercel Hobby** (existing `tripmotion-ai-vercel`) | **₹0 / mo** | No | Serves Next.js 15 PWA (`frontend/`), global HTTPS CDN |
-| **Backend + FFmpeg** | **Hugging Face Spaces (Docker, CPU Basic)** *(Primary Cloud)* | **₹0 / mo** | No | Runs `backend/Dockerfile` with **16 GB RAM**, 2 vCPU, FFmpeg `vidstab` + OpenCV |
-| **Backend Alternative** | **Render Free Web Service** *(Secondary Cloud)* | **₹0 / mo** | No | Runs `render.yaml` (512 MB RAM — limited to 720p/short clips; sleeps after 15m) |
-| **Storage** | Ephemeral Container Disk + Automatic Cleanup (`storage_cleanup.py`) | **₹0 / mo** | No | Stores active projects with 1500 MB cap & 24h TTL pruning; users download MP4s to phone |
+| Provider | ₹0/mo? | No Credit Card? | Docker + FFmpeg? | RAM / Disk | Sleep / Limits | Verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Vercel Hobby** (Frontend) | **Yes** | **Yes** | Static/Next.js only | 250 MB serverless cap | Always-on CDN | **Selected for Frontend** |
+| **Hugging Face Docker Spaces** | **No** | N/A | Requires PRO ($9/mo) | Free tier is Static HTML / ZeroGPU Gradio only | Discontinued free Docker SDK (July 2026) | **Disqualified** |
+| **Render Free Web Service** | **Yes** | **Yes** | **Yes** (`render.yaml`) | **512 MB RAM**, 0.1 CPU, **ephemeral disk** | Sleeps after 15m inactivity; 750 hrs/mo | **Viable Cloud Option (720p/short clips)** |
+| **Koyeb Free** | Yes | **No** (Card required) | Yes | 512 MB RAM, 2 GB SSD, ephemeral | Scales to zero after 1h | **Disqualified (Card required)** |
+| **Oracle Cloud Always Free** | Yes | **No** (Card required) | Yes (24 GB ARM VM) | 24 GB RAM, 200 GB persistent block | Capacity limits on free tier | **Disqualified (Card required)** |
+| **Personal PC + Cloudflare Tunnel** | **Yes** | **Yes** | **Yes** (Full CPU/GPU) | Full local RAM & persistent disk | PC must be on during editing | **Best Full-Power ₹0 Option** |
 
-## Why Hugging Face Spaces (Free Docker Space) Beats Render Free for FFmpeg
-- **16 GB RAM vs 512 MB RAM:** FFmpeg `vidstabtransform` + `xfade` at 1080×1920 easily exceeds 512 MB RAM on Render Free (causing OOM crashes), whereas Hugging Face Spaces Free CPU Basic provides **16 GB RAM** at **₹0/month** with no credit card.
-- **48-hour sleep vs 15-minute sleep:** Stays warm much longer between mobile editing sessions.
-- **Direct HTTPS endpoint:** Provides `https://<username>-tripmotion-ai.hf.space` ready for `NEXT_PUBLIC_API_URL` on Vercel.
+---
+
+## Explicit Architectural Verdict
+
+**No permanently available, 24/7 cloud backend with persistent video storage and sufficient RAM for unrestricted 1080p FFmpeg `vidstab` processing exists at ₹0/month without a credit card.**
+
+### Two Viable ₹0/Month Deployment Modes
+
+#### Mode 1: Cloud-Only (No PC Needed) — Vercel Hobby + Render Free (`render.yaml`)
+- **Frontend:** `tripmotion-ai-vercel` on Vercel Hobby (`frontend/`).
+- **Backend:** Render Free Web Service using `render.yaml` (`backend/Dockerfile`).
+- **What works:** Android access anytime without your PC on; project creation, photo analysis, story generation, short/720p clip processing, and MP4 downloads.
+- **What is constrained:** 512 MB RAM (1080p 2-pass `vidstab` on large videos may OOM), 15-minute sleep cold starts (~50s), and ephemeral disk (files are lost on sleep/redeploy).
+
+#### Mode 2: Full-Power Zero-Cost — Vercel Hobby + Personal PC + Cloudflare Tunnel
+- **Frontend:** `tripmotion-ai-vercel` on Vercel Hobby.
+- **Backend:** `scripts/start-local-studio.sh` (or `.ps1`) on your computer.
+- **What works:** Everything — full 1080×1920 `vidstab`, `xfade` transitions, 500 MB uploads, and permanent local storage — at ₹0/month, whenever your PC is running.
+
+---
+
+## Splitting API vs. Video Processing Evaluation
+Splitting the backend into a lightweight API (e.g., Vercel/Render) + on-demand worker (e.g., GitHub Actions) **does not solve** the ₹0/month cloud limitation because:
+1. GitHub Actions cannot serve synchronous `/media/*` streams and using it as an app compute backend violates its Acceptable Use Policy.
+2. Any split worker still requires **persistent shared object storage** (>50 MB video files) to pass inputs/outputs, and free object stores (Cloudflare R2, Backblaze B2) require a payment card on file.
