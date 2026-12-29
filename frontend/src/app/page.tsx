@@ -23,7 +23,7 @@ import { MediaUploadPanel } from "@/components/MediaUploadPanel";
 import { ReelStudioPanel } from "@/components/ReelStudioPanel";
 import { StabilizationPanel } from "@/components/StabilizationPanel";
 import { StoryStudioPanel } from "@/components/StoryStudioPanel";
-import { api, pollJobUntilDone } from "@/lib/api";
+import { api, pollJobUntilDone, setStudioToken, UnauthorizedError } from "@/lib/api";
 import type {
   AnalysisReport,
   CaptionStyle,
@@ -52,10 +52,13 @@ export default function HomePage() {
   const [analyzing, setAnalyzing] = useState(false);
   const [activeExportJob, setActiveExportJob] = useState<JobResponse | null>(null);
   const [backendError, setBackendError] = useState<string | null>(null);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [tokenInput, setTokenInput] = useState("");
 
   const loadProjects = useCallback(async (selectId?: string) => {
     try {
       setBackendError(null);
+      setAuthRequired(false);
       const list = await api.listProjects();
       setProjects(list);
       const targetId = selectId || activeProject?.id || list[0]?.id;
@@ -73,9 +76,13 @@ export default function HomePage() {
         setReport(null);
       }
     } catch (err) {
-      setBackendError(
-        err instanceof Error ? err.message : "Unable to connect to TripMotion AI backend"
-      );
+      if (err instanceof UnauthorizedError) {
+        setAuthRequired(true);
+      } else {
+        setBackendError(
+          err instanceof Error ? err.message : "Unable to connect to TripMotion AI backend"
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -261,6 +268,39 @@ export default function HomePage() {
 
       {/* Main Content */}
       <main className="flex-1 overflow-y-auto p-4 pb-24 lg:p-8 lg:pb-8">
+        {authRequired && (
+          <div className="mx-auto my-12 max-w-md rounded-2xl border border-amber-500/40 bg-[#0d1018] p-6 text-center shadow-2xl">
+            <h2 className="text-lg font-semibold text-white">Studio Access Key Required</h2>
+            <p className="mt-1 text-xs text-zinc-400">
+              Enter the access token printed by your personal TripMotion AI backend server.
+            </p>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setStudioToken(tokenInput);
+                setLoading(true);
+                await loadProjects();
+              }}
+              className="mt-4 space-y-3"
+            >
+              <input
+                type="password"
+                required
+                value={tokenInput}
+                onChange={(e) => setTokenInput(e.target.value)}
+                placeholder="Paste TRIPMOTION_ACCESS_TOKEN"
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber-500/60"
+              />
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 py-2.5 text-sm font-semibold text-zinc-950"
+              >
+                Unlock Studio
+              </button>
+            </form>
+          </div>
+        )}
+
         {backendError && (
           <div className="mb-6 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-200">
             Backend connection issue: {backendError}. Ensure FastAPI is running on port 8000.

@@ -2,8 +2,9 @@
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api import (
@@ -16,6 +17,7 @@ from app.api import (
 )
 from app.core.config import settings
 from app.core.logging import logger
+from app.core.security import SecurityMiddleware
 from app.services.audio_service import ensure_builtin_tracks
 from app.services.stabilization import detect_available_filters
 
@@ -26,6 +28,7 @@ async def lifespan(app: FastAPI):
     ensure_builtin_tracks()
     filters = detect_available_filters()
     logger.info("FFmpeg stabilization filters: %s", filters)
+    logger.info("Studio token auth enabled: %s", bool(settings.access_token.strip()))
     yield
     logger.info("Shutting down %s", settings.app_name)
 
@@ -37,6 +40,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(SecurityMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -46,9 +50,19 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Mount static media & built-in music assets
-app.mount("/media", StaticFiles(directory=str(settings.data_dir)), name="media")
+# Public built-in royalty-free music assets
 app.mount("/assets", StaticFiles(directory=str(settings.assets_dir)), name="assets")
+
+
+# Authenticated, path-traversal-safe media file serving
+@app.get("/media/{file_path:path}")
+def serve_protected_media(file_path: str):
+    root = settings.data_dir.resolve()
+    candidate = (root / file_path).resolve()
+    if not str(candidate).startswith(str(root)) or not candidate.is_file():
+        raise HTTPException(status_code=404, detail="Media file not found")
+    return FileResponse(path=str(candidate))
+
 
 app.include_router(routes_projects.router)
 app.include_router(routes_media.router)
@@ -64,5 +78,6 @@ def health_check() -> dict:
         "status": "ok",
         "app": settings.app_name,
         "version": settings.app_version,
+        "auth_required": bool(settings.access_token.strip()),
         "stabilization_filters": detect_available_filters(),
     }

@@ -17,22 +17,55 @@ import type {
   TimelineClip,
 } from "@/types";
 
-export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "";
+
+const TOKEN_STORAGE_KEY = "tripmotion_studio_token";
+
+export function getStudioToken(): string {
+  if (typeof window === "undefined") return "";
+  return window.localStorage.getItem(TOKEN_STORAGE_KEY) || "";
+}
+
+export function setStudioToken(token: string): void {
+  if (typeof window === "undefined") return;
+  if (token.trim()) {
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, token.trim());
+  } else {
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  }
+}
+
+export class UnauthorizedError extends Error {
+  constructor(message = "Studio access token required.") {
+    super(message);
+    this.name = "UnauthorizedError";
+  }
+}
 
 export function mediaUrl(path: string | null | undefined): string {
   if (!path) return "";
-  if (path.startsWith("http://") || path.startsWith("https://")) return path;
-  return `${API_BASE}${path}`;
+  const full = path.startsWith("http://") || path.startsWith("https://") ? path : `${API_BASE}${path}`;
+  const tok = getStudioToken();
+  if (tok && path.includes("/media/")) {
+    const sep = full.includes("?") ? "&" : "?";
+    return `${full}${sep}token=${encodeURIComponent(tok)}`;
+  }
+  return full;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const tok = getStudioToken();
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
       ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+      ...(tok ? { "X-Studio-Token": tok } : {}),
       ...(init?.headers || {}),
     },
   });
+  if (res.status === 401) {
+    throw new UnauthorizedError("Studio access token required.");
+  }
   if (!res.ok) {
     const errText = await res.text();
     let msg = `Request failed (${res.status})`;
@@ -201,8 +234,10 @@ export const api = {
           const form = new FormData();
           form.append("chunk_index", String(idx));
           form.append("chunk", slice, file.name);
+          const tok = getStudioToken();
           const res = await fetch(`${API_BASE}/api/projects/${projectId}/media/upload/chunk/${init.upload_id}`, {
             method: "PUT",
+            headers: tok ? { "X-Studio-Token": tok } : undefined,
             body: form,
           });
           if (!res.ok) throw new Error(`Chunk ${idx} failed`);

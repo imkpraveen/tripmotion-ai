@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     blur_threshold: float = 65.0
     duplicate_hamming_threshold: int = 8
 
+    # Security & Rate Limiting
+    access_token: str = ""  # Set TRIPMOTION_ACCESS_TOKEN to require auth on /api/* and /media/*
+    rate_limit_per_minute: int = 180
+
     # CORS (supports comma-separated env var TRIPMOTION_CORS_ORIGINS)
     cors_origins: list[str] = [
         "http://localhost:3000",

@@ -94,3 +94,21 @@ def test_resumable_chunked_upload_and_job_retry(client: TestClient, synthetic_me
 
     client.delete(f"/api/projects/{pid}")
 
+
+def test_access_token_security(client: TestClient, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "access_token", "secret-studio-key")
+
+    # Health check remains accessible
+    assert client.get("/api/health").status_code == 200
+    assert client.get("/api/health").json()["auth_required"] is True
+
+    # Unauthenticated API & media requests are blocked with 401
+    assert client.get("/api/projects").status_code == 401
+    assert client.get("/media/nonexistent.jpg").status_code == 401
+
+    # Authenticated API request succeeds
+    assert client.get("/api/projects", headers={"X-Studio-Token": "secret-studio-key"}).status_code == 200
+
+
