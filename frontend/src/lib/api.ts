@@ -279,7 +279,7 @@ export function notifyJobDone(title: string, body: string): void {
 export async function pollJobUntilDone(
   jobId: string,
   onUpdate: (job: JobResponse) => void,
-  intervalMs = 900
+  intervalMs = 1500
 ): Promise<JobResponse> {
   while (true) {
     const job = await api.getJob(jobId);
