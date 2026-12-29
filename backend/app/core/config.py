@@ -15,9 +15,11 @@ class Settings(BaseSettings):
     assets_dir: Path = base_dir / "assets"
     music_dir: Path = assets_dir / "music"
 
-    # Upload limits & security
+    # Upload limits, storage quota & security
     max_upload_file_bytes: int = 500 * 1024 * 1024  # 500 MB per file
     max_project_files: int = 500
+    max_storage_mb: int = 1500  # Free-tier disk safety cap
+    cleanup_ttl_hours: int = 24
 
     allowed_image_extensions: set[str] = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
     allowed_video_extensions: set[str] = {".mp4", ".mov", ".mkv", ".webm"}

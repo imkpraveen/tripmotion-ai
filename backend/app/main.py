@@ -20,12 +20,14 @@ from app.core.logging import logger
 from app.core.security import SecurityMiddleware
 from app.services.audio_service import ensure_builtin_tracks
 from app.services.stabilization import detect_available_filters
+from app.services.storage_cleanup import cleanup_stale_files, get_storage_status
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting %s v%s", settings.app_name, settings.app_version)
     ensure_builtin_tracks()
+    cleanup_stale_files()
     filters = detect_available_filters()
     logger.info("FFmpeg stabilization filters: %s", filters)
     logger.info("Studio token auth enabled: %s", bool(settings.access_token.strip()))
@@ -81,3 +83,8 @@ def health_check() -> dict:
         "auth_required": bool(settings.access_token.strip()),
         "stabilization_filters": detect_available_filters(),
     }
+
+
+@app.get("/api/storage/status")
+def storage_status() -> dict:
+    return get_storage_status()

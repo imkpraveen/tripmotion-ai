@@ -110,5 +110,13 @@ def test_access_token_security(client: TestClient, monkeypatch):
 
     # Authenticated API request succeeds
     assert client.get("/api/projects", headers={"X-Studio-Token": "secret-studio-key"}).status_code == 200
+    assert client.get("/api/storage/status", headers={"X-Studio-Token": "secret-studio-key"}).status_code == 200
+
+
+def test_storage_status_and_cleanup(client: TestClient):
+    res = client.get("/api/storage/status")
+    assert res.status_code == 200
+    body = res.json()
+    assert "used_mb" in body and "max_mb" in body and "cleanup_ttl_hours" in body
 
 
