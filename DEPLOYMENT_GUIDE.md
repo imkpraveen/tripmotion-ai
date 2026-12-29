@@ -1,35 +1,43 @@
-# Step-by-Step ₹0 Cloud Deployment Guide
+# TripMotion AI — Zero-Cost Deployment Guide (₹0/Month, No Credit Card)
 
-## Step 1: Deploy Backend on Hugging Face Spaces (₹0/mo, 16 GB RAM, No Card)
-
-1. Go to [huggingface.co/spaces](https://huggingface.co/spaces) → **Create new Space**.
-2. Name it `tripmotion-ai`, select **Space SDK: Docker** (Blank), **Hardware: CPU basic (free)**.
-3. Push the `backend/` folder (or connect `imkpraveen/tripmotion-ai` and copy `backend/Dockerfile`, `backend/requirements.txt`, `backend/app/`, `backend/assets/` to the Space root, with a `README.md` frontmatter `app_port: 7860`).
-4. In Space **Settings → Variables and secrets**:
-   - Add Secret: `TRIPMOTION_ACCESS_TOKEN` = `<your-private-passcode>`
-   - Add Variable: `PORT` = `7860`
-   - Add Variable: `TRIPMOTION_CORS_ORIGINS` = `["https://tripmotion-ai-vercel.vercel.app"]`
-5. Verify `https://<your-hf-user>-tripmotion-ai.hf.space/api/health` returns `{"status":"ok","auth_required":true,...}`.
-
-*(Alternative: Use `render.yaml` on Render Free Web Service, noting the 512 MB RAM and 15-minute sleep limits.)*
+## Architecture
+- **Frontend (PWA):** **Vercel Hobby** (`₹0/month`, no credit card) serving `frontend/`
+- **Backend (FFmpeg + OpenCV):** **Your Personal Computer** + **Cloudflare Quick Tunnel** (`₹0/month`, no credit card, no Cloudflare account needed)
+- **Cloud-Only Optional Fallback (PC Off):** **Zeabur Free Plan** (`zeabur.com`, no credit card, `ZBPACK_DOCKERFILE_PATH=backend/Dockerfile`, ephemeral disk & auto-sleep)
 
 ---
 
-## Step 2: Fix & Configure Existing Vercel Project (`tripmotion-ai-vercel`)
+## Step 1: Deploy Frontend on Vercel Hobby (`tripmotion-ai-vercel`)
 
 1. Open [vercel.com/imkpraveen/tripmotion-ai-vercel](https://vercel.com/imkpraveen/tripmotion-ai-vercel) → **Settings → Git**.
-2. Connect repository **`imkpraveen/tripmotion-ai`** (Production Branch: `main`).
-3. Under **Settings → General → Root Directory**, set **`frontend`**.
-4. Under **Settings → Environment Variables**, add:
-   - `NEXT_PUBLIC_API_URL` = `https://<your-hf-user>-tripmotion-ai.hf.space`
-   - *(Never put `TRIPMOTION_ACCESS_TOKEN` in any `NEXT_PUBLIC_*` variable!)*
-5. Go to **Deployments → Redeploy**.
+2. Connect **`imkpraveen/tripmotion-ai`** (Production Branch: **`main`**).
+3. Open **Settings → General → Root Directory**:
+   - Click **Edit**, clear the box, type **`frontend`** (exact 8 characters — no quotes, no `/`), and **Save**.
+4. Confirm:
+   - **Framework Preset:** `Next.js`
+   - **Build Command:** `npm run build`
+   - **Install Command:** `npm ci`
+5. Click **Deployments → Redeploy**.
+6. Verify `https://tripmotion-ai-vercel.vercel.app` loads on Android Chrome.
 
 ---
 
-## Step 3: Use & Install on Android Chrome
+## Step 2: Start Backend on Your Personal Computer (Full 1080p + Persistent Storage)
+
+1. Ensure Python 3.12+, FFmpeg, and `cloudflared` are installed.
+2. Run:
+   - **macOS / Linux:** `./scripts/start-local-studio.sh`
+   - **Windows PowerShell:** `.\scripts\start-local-studio.ps1`
+3. Copy the printed:
+   - **HTTPS Tunnel URL** (`https://*.trycloudflare.com`)
+   - **Studio Access Key** (`TRIPMOTION_ACCESS_TOKEN`)
+4. In Vercel **Settings → Environment Variables**, set `NEXT_PUBLIC_API_URL` = your `https://*.trycloudflare.com` URL and click **Redeploy**.
+
+---
+
+## Step 3: Install & Use on Android Chrome (PWA)
 
 1. Open `https://tripmotion-ai-vercel.vercel.app` in **Android Chrome**.
-2. Enter your `TRIPMOTION_ACCESS_TOKEN` in the **Studio Access Key** unlock screen.
-3. Tap **Install** (or Chrome **⋮ → Install app**) to add TripMotion AI to your home screen.
-4. **Important:** Download your finished MP4 Reels & Stories to your phone immediately after export, as free cloud containers use ephemeral storage.
+2. Enter your **Studio Access Key** when prompted (stored locally on your phone, never in code).
+3. Tap the **Install** banner (or Chrome **⋮ → Install app / Add to Home screen**) for standalone full-screen mode.
+4. Select photos/videos directly from your Android gallery, generate Reels/Stories, and download finished MP4s to your phone.

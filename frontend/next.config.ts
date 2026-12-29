@@ -1,13 +1,17 @@
 import type { NextConfig } from "next";
 
-const backendTarget = process.env.BACKEND_URL || "http://127.0.0.1:8000";
-
 const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
   async rewrites() {
     if (process.env.NEXT_PUBLIC_API_URL) {
+      return [];
+    }
+    const backendTarget =
+      process.env.BACKEND_URL ||
+      (process.env.NODE_ENV === "development" ? "http://127.0.0.1:8000" : "");
+    if (!backendTarget) {
       return [];
     }
     return [
