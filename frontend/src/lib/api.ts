@@ -174,7 +174,72 @@ export const api = {
 
   getJob: (jobId: string) => request<JobResponse>(`/api/jobs/${jobId}`),
   cancelJob: (jobId: string) => request<{ cancelled: boolean }>(`/api/jobs/${jobId}/cancel`, { method: "POST" }),
+  retryJob: (jobId: string) => request<JobResponse>(`/api/jobs/${jobId}/retry`, { method: "POST" }),
+
+  uploadResumableFile: async (
+    projectId: string,
+    file: File,
+    onProgress: (pct: number) => void
+  ): Promise<MediaItem> => {
+    const CHUNK_SIZE = 2 * 1024 * 1024; // 2MB chunks for resilient mobile uploads
+    const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
+    const init = await request<{ upload_id: string; total_chunks: number }>(
+      `/api/projects/${projectId}/media/upload/init`,
+      {
+        method: "POST",
+        body: JSON.stringify({ filename: file.name, file_size: file.size, total_chunks: totalChunks }),
+      }
+    );
+
+    for (let idx = 0; idx < totalChunks; idx++) {
+      const start = idx * CHUNK_SIZE;
+      const end = Math.min(file.size, start + CHUNK_SIZE);
+      const slice = file.slice(start, end);
+      let attempt = 0;
+      while (attempt < 3) {
+        try {
+          const form = new FormData();
+          form.append("chunk_index", String(idx));
+          form.append("chunk", slice, file.name);
+          const res = await fetch(`${API_BASE}/api/projects/${projectId}/media/upload/chunk/${init.upload_id}`, {
+            method: "PUT",
+            body: form,
+          });
+          if (!res.ok) throw new Error(`Chunk ${idx} failed`);
+          break;
+        } catch (err) {
+          attempt += 1;
+          if (attempt >= 3) throw err;
+          await new Promise((r) => setTimeout(r, 800 * attempt));
+        }
+      }
+      onProgress(Math.round(((idx + 1) / totalChunks) * 95));
+    }
+
+    const item = await request<MediaItem>(
+      `/api/projects/${projectId}/media/upload/complete/${init.upload_id}`,
+      { method: "POST" }
+    );
+    onProgress(100);
+    return item;
+  },
 };
+
+export function requestNotificationPermission(): void {
+  if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
+    Notification.requestPermission().catch(() => {});
+  }
+}
+
+export function notifyJobDone(title: string, body: string): void {
+  if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+    try {
+      new Notification(title, { body, icon: "/icons/icon-192.png" });
+    } catch {
+      // Ignore on restricted mobile browsers
+    }
+  }
+}
 
 export async function pollJobUntilDone(
   jobId: string,
@@ -185,6 +250,9 @@ export async function pollJobUntilDone(
     const job = await api.getJob(jobId);
     onUpdate(job);
     if (job.status === "completed" || job.status === "failed" || job.status === "cancelled") {
+      if (job.status === "completed") {
+        notifyJobDone("TripMotion AI", job.message || "Your travel video is ready!");
+      }
       return job;
     }
     await new Promise((r) => setTimeout(r, intervalMs));

@@ -128,6 +128,9 @@ export default function HomePage() {
   ) {
     if (!activeProject) return;
     setSection("exports");
+    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission().catch(() => {});
+    }
     const job = await api.startExport(activeProject.id, {
       reel_id: opts.reelId ?? null,
       story_id: opts.storyId ?? null,
@@ -138,21 +141,23 @@ export default function HomePage() {
     await loadProjects(activeProject.id);
   }
 
-  const navItems: Array<{ id: NavSection; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-    { id: "projects", label: "Recent Projects", icon: FolderKanban },
-    { id: "upload", label: "Upload Media", icon: UploadCloud },
-    { id: "intelligence", label: "My Travel Memories", icon: Brain },
-    { id: "stabilization", label: "Stabilization Lab", icon: Waves },
-    { id: "reel_studio", label: "AI Editing Studio", icon: Film },
-    { id: "story_studio", label: "Instagram Stories", icon: Layers },
-    { id: "exports", label: "Exported Videos", icon: Download },
+  const navItems: Array<{ id: NavSection; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }> = [
+    { id: "projects", label: "Recent Projects", shortLabel: "Trips", icon: FolderKanban },
+    { id: "upload", label: "Upload Media", shortLabel: "Upload", icon: UploadCloud },
+    { id: "intelligence", label: "My Travel Memories", shortLabel: "Memories", icon: Brain },
+    { id: "stabilization", label: "Stabilization Lab", shortLabel: "Stabilize", icon: Waves },
+    { id: "reel_studio", label: "AI Editing Studio", shortLabel: "Studio", icon: Film },
+    { id: "story_studio", label: "Instagram Stories", shortLabel: "Stories", icon: Layers },
+    { id: "exports", label: "Exported Videos", shortLabel: "Exports", icon: Download },
   ];
+
+  const mobilePrimaryTabs: NavSection[] = ["projects", "upload", "reel_studio", "story_studio", "exports"];
 
   return (
     <div className="flex min-h-screen flex-col bg-[#07080c] text-zinc-100 lg:flex-row">
-      {/* Sidebar */}
-      <aside className="w-full shrink-0 border-b border-zinc-800/80 bg-[#0a0c12] p-4 lg:w-64 lg:border-b-0 lg:border-r">
-        <div className="mb-6 flex items-center justify-between lg:justify-start lg:gap-3">
+      {/* Sidebar (compact header on mobile, full sidebar on desktop) */}
+      <aside className="w-full shrink-0 border-b border-zinc-800/80 bg-[#0a0c12] p-3.5 sm:p-4 lg:w-64 lg:border-b-0 lg:border-r">
+        <div className="flex items-center justify-between lg:mb-6 lg:justify-start lg:gap-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-zinc-950 shadow-lg shadow-amber-500/20">
               <Compass className="h-5 w-5" />
@@ -162,13 +167,35 @@ export default function HomePage() {
               <p className="text-[10px] text-zinc-400">Travel Reel & Story Studio</p>
             </div>
           </div>
-          <button
-            onClick={() => setCreateOpen(true)}
-            className="rounded-xl bg-amber-500 p-2 text-zinc-950 lg:hidden"
-            title="Create New Project"
-          >
-            <Plus className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2 lg:hidden">
+            {activeProject && (
+              <>
+                <button
+                  onClick={() => setSection("intelligence")}
+                  className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium ${
+                    section === "intelligence" ? "bg-amber-500/20 text-amber-300" : "bg-zinc-900 text-zinc-300"
+                  }`}
+                >
+                  AI
+                </button>
+                <button
+                  onClick={() => setSection("stabilization")}
+                  className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium ${
+                    section === "stabilization" ? "bg-amber-500/20 text-amber-300" : "bg-zinc-900 text-zinc-300"
+                  }`}
+                >
+                  Stabilize
+                </button>
+              </>
+            )}
+            <button
+              onClick={() => setCreateOpen(true)}
+              className="rounded-xl bg-amber-500 p-2 text-zinc-950"
+              title="Create New Project"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         <button
@@ -179,7 +206,7 @@ export default function HomePage() {
           Create New Project
         </button>
 
-        <nav className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
+        <nav className="hidden gap-1.5 lg:flex lg:flex-col">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = section === item.id;
@@ -233,7 +260,7 @@ export default function HomePage() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-y-auto p-5 lg:p-8">
+      <main className="flex-1 overflow-y-auto p-4 pb-24 lg:p-8 lg:pb-8">
         {backendError && (
           <div className="mb-6 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-200">
             Backend connection issue: {backendError}. Ensure FastAPI is running on port 8000.
@@ -383,11 +410,41 @@ export default function HomePage() {
                   await api.cancelJob(jobId);
                   setActiveExportJob(null);
                 }}
+                onRetryExport={async (jobId) => {
+                  const retried = await api.retryJob(jobId);
+                  setActiveExportJob(retried);
+                  await pollJobUntilDone(retried.job_id, (j) => setActiveExportJob(j));
+                  await loadProjects(activeProject.id);
+                }}
               />
             )}
           </motion.div>
         )}
       </main>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav className="fixed bottom-0 left-0 right-0 z-30 flex items-center justify-around border-t border-zinc-800/90 bg-[#0a0c12]/95 px-2 py-2 backdrop-blur-lg lg:hidden">
+        {navItems
+          .filter((item) => mobilePrimaryTabs.includes(item.id))
+          .map((item) => {
+            const Icon = item.icon;
+            const active = section === item.id;
+            const disabled = item.id !== "projects" && !activeProject;
+            return (
+              <button
+                key={item.id}
+                disabled={disabled}
+                onClick={() => setSection(item.id)}
+                className={`flex min-w-[56px] flex-col items-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-medium transition ${
+                  active ? "text-amber-400" : "text-zinc-400"
+                } disabled:opacity-35`}
+              >
+                <Icon className="h-5 w-5" />
+                <span>{item.shortLabel}</span>
+              </button>
+            );
+          })}
+      </nav>
 
       <CreateProjectModal
         open={createOpen}

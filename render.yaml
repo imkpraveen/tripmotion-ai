@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: tripmotion-ai-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/health
+    envVars:
+      - key: TRIPMOTION_MAX_UPLOAD_FILE_BYTES
+        value: "524288000"
+      - key: TRIPMOTION_CORS_ORIGINS
+        value: '["http://localhost:3000","https://tripmotion-ai.vercel.app"]'

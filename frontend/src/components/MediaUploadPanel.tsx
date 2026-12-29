@@ -33,11 +33,41 @@ export function MediaUploadPanel({ projectId, mediaItems, onMediaChanged, onRunA
     setUploading(true);
     setProgress(0);
     setErrors([]);
-    setStatusMsg(`Uploading ${files.length} file(s)...`);
+
+    const largeThreshold = 5 * 1024 * 1024; // 5MB
+    const largeFiles = files.filter((f) => f.size >= largeThreshold);
+    const smallFiles = files.filter((f) => f.size < largeThreshold);
+    let uploadedCount = 0;
+    const errList: Array<{ filename: string; error: string }> = [];
+
     try {
-      const res = await api.uploadMediaWithProgress(projectId, files, setProgress);
-      setErrors(res.errors || []);
-      setStatusMsg(`Uploaded ${res.uploaded.length} file(s). Originals preserved safely.`);
+      if (smallFiles.length > 0) {
+        setStatusMsg(`Uploading ${smallFiles.length} file(s)...`);
+        const res = await api.uploadMediaWithProgress(projectId, smallFiles, (pct) => {
+          setProgress(largeFiles.length > 0 ? Math.round(pct * 0.5) : pct);
+        });
+        uploadedCount += res.uploaded.length;
+        errList.push(...(res.errors || []));
+      }
+
+      for (let i = 0; i < largeFiles.length; i++) {
+        const lf = largeFiles[i];
+        setStatusMsg(`Resumable upload (${i + 1}/${largeFiles.length}): ${lf.name}...`);
+        try {
+          await api.uploadResumableFile(projectId, lf, (pct) => {
+            setProgress(pct);
+          });
+          uploadedCount += 1;
+        } catch (err) {
+          errList.push({
+            filename: lf.name,
+            error: err instanceof Error ? err.message : "Resumable upload failed",
+          });
+        }
+      }
+
+      setErrors(errList);
+      setStatusMsg(`Uploaded ${uploadedCount} file(s). Originals preserved safely.`);
       await onMediaChanged();
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Upload failed");
@@ -64,35 +94,35 @@ export function MediaUploadPanel({ projectId, mediaItems, onMediaChanged, onRunA
           setDragging(false);
           handleFiles(e.dataTransfer.files);
         }}
-        className={`relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-10 text-center transition ${
+        className={`relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 sm:p-10 text-center transition ${
           dragging
             ? "border-amber-400 bg-amber-500/10"
             : "border-zinc-800 bg-[#0d1018]/80 hover:border-zinc-700"
         }`}
       >
-        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-500/20 to-orange-500/10 text-amber-400">
-          <UploadCloud className="h-7 w-7" />
+        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-500/20 to-orange-500/10 text-amber-400 sm:h-14 sm:w-14">
+          <UploadCloud className="h-6 w-6 sm:h-7 sm:w-7" />
         </div>
-        <h3 className="text-lg font-semibold text-white">Drop your travel photos & videos</h3>
+        <h3 className="text-base font-semibold text-white sm:text-lg">Upload Travel Photos & Videos</h3>
         <p className="mt-1 max-w-md text-xs text-zinc-400">
-          Supports JPG, PNG, WEBP, HEIC, MP4, MOV, MKV, WEBM. Original files are never modified.
+          Pick directly from your phone gallery or desktop. Large videos use resumable chunked uploads. Originals are never modified.
         </p>
 
-        <div className="mt-5 flex flex-wrap justify-center gap-3">
+        <div className="mt-5 flex w-full flex-col justify-center gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap">
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
-            className="flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-amber-400 disabled:opacity-50"
+            className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-amber-400 disabled:opacity-50"
           >
             <UploadCloud className="h-4 w-4" />
-            Select Files
+            Select from Gallery / Files
           </button>
           <button
             type="button"
             onClick={() => folderInputRef.current?.click()}
             disabled={uploading}
-            className="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:bg-zinc-800 disabled:opacity-50"
+            className="hidden min-h-[44px] items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:bg-zinc-800 disabled:opacity-50 sm:flex"
           >
             <FolderUp className="h-4 w-4 text-amber-400" />
             Upload Trip Folder
@@ -101,7 +131,7 @@ export function MediaUploadPanel({ projectId, mediaItems, onMediaChanged, onRunA
             <button
               type="button"
               onClick={onRunAnalysis}
-              className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20 transition hover:brightness-110"
+              className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20 transition hover:brightness-110"
             >
               <Sparkles className="h-4 w-4" />
               Analyze Media with AI
@@ -113,7 +143,7 @@ export function MediaUploadPanel({ projectId, mediaItems, onMediaChanged, onRunA
           ref={fileInputRef}
           type="file"
           multiple
-          accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.mp4,.mov,.mkv,.webm"
+          accept="image/*,video/*,.heic,.heif,.mkv"
           className="hidden"
           onChange={(e) => handleFiles(e.target.files)}
         />

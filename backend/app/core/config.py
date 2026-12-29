@@ -28,12 +28,13 @@ class Settings(BaseSettings):
     blur_threshold: float = 65.0
     duplicate_hamming_threshold: int = 8
 
-    # CORS
+    # CORS (supports comma-separated env var TRIPMOTION_CORS_ORIGINS)
     cors_origins: list[str] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:3001",
     ]
+    cors_origin_regex: str = r"https://.*\.vercel\.app|http://(localhost|127\.0\.0\.1)(:\d+)?"
 
     model_config = {"env_prefix": "TRIPMOTION_"}
 

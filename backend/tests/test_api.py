@@ -57,3 +57,40 @@ def test_project_crud_and_upload_validation(client: TestClient, synthetic_media_
     # Cleanup
     del_res = client.delete(f"/api/projects/{pid}")
     assert del_res.status_code == 200
+
+
+def test_resumable_chunked_upload_and_job_retry(client: TestClient, synthetic_media_dir: Path):
+    proj = client.post("/api/projects", json={"name": "Mobile Resumable Test", "locations": ["Goa"]}).json()
+    pid = proj["id"]
+
+    video_bytes = (synthetic_media_dir / "steady_clip.mp4").read_bytes()
+    mid = len(video_bytes) // 2
+    chunks = [video_bytes[:mid], video_bytes[mid:]]
+
+    init_res = client.post(
+        f"/api/projects/{pid}/media/upload/init",
+        json={"filename": "mobile_clip.mp4", "file_size": len(video_bytes), "total_chunks": 2},
+    )
+    assert init_res.status_code == 200
+    upload_id = init_res.json()["upload_id"]
+
+    for idx, ch in enumerate(chunks):
+        c_res = client.put(
+            f"/api/projects/{pid}/media/upload/chunk/{upload_id}",
+            data={"chunk_index": str(idx)},
+            files={"chunk": ("mobile_clip.mp4", ch, "application/octet-stream")},
+        )
+        assert c_res.status_code == 200
+
+    comp_res = client.post(f"/api/projects/{pid}/media/upload/complete/{upload_id}")
+    assert comp_res.status_code == 200
+    assert comp_res.json()["filename"] == "mobile_clip.mp4"
+
+    # Trigger analysis job and test retry endpoint
+    job = client.post(f"/api/projects/{pid}/analysis/run").json()
+    retried = client.post(f"/api/jobs/{job['job_id']}/retry")
+    assert retried.status_code == 200
+    assert retried.json()["job_id"] != job["job_id"]
+
+    client.delete(f"/api/projects/{pid}")
+

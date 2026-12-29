@@ -41,6 +41,7 @@ class JobManager:
     def __init__(self) -> None:
         self._jobs: dict[str, JobState] = {}
         self._futures: dict[str, Future[Any]] = {}
+        self._factories: dict[str, Callable[[str], Coroutine[Any, Any, Any]]] = {}
         self._executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="tripmotion-job")
         self._lock = threading.Lock()
 
@@ -112,25 +113,43 @@ class JobManager:
         initial_message: str = "Starting...",
     ) -> JobState:
         job = self.create_job(job_type, project_id, message=initial_message)
+        with self._lock:
+            self._factories[job.job_id] = coro_factory
+        self._submit(job.job_id, coro_factory, initial_message)
+        return job
 
+    def retry_job(self, job_id: str) -> JobState | None:
+        with self._lock:
+            old_job = self._jobs.get(job_id)
+            factory = self._factories.get(job_id)
+            if not old_job or not factory:
+                return None
+        return self.launch(old_job.job_type, old_job.project_id, factory, initial_message="Retrying job...")
+
+    def _submit(
+        self,
+        job_id: str,
+        coro_factory: Callable[[str], Coroutine[Any, Any, Any]],
+        initial_message: str,
+    ) -> None:
         def _runner() -> None:
-            self.update_job(job.job_id, status=JobStatus.RUNNING, progress=2.0, message=initial_message)
+            self.update_job(job_id, status=JobStatus.RUNNING, progress=2.0, message=initial_message)
             try:
-                res = asyncio.run(coro_factory(job.job_id))
-                if self.is_cancelled(job.job_id):
-                    self.update_job(job.job_id, status=JobStatus.CANCELLED, message="Cancelled")
+                res = asyncio.run(coro_factory(job_id))
+                if self.is_cancelled(job_id):
+                    self.update_job(job_id, status=JobStatus.CANCELLED, message="Cancelled")
                     return
                 self.update_job(
-                    job.job_id,
+                    job_id,
                     status=JobStatus.COMPLETED,
                     progress=100.0,
                     message="Completed",
                     result=res,
                 )
             except Exception as exc:
-                logger.exception("Background job %s (%s) failed: %s", job.job_id, job_type, exc)
+                logger.exception("Background job %s failed: %s", job_id, exc)
                 self.update_job(
-                    job.job_id,
+                    job_id,
                     status=JobStatus.FAILED,
                     message=f"Failed: {exc}",
                     error=str(exc),
@@ -138,8 +157,7 @@ class JobManager:
 
         fut = self._executor.submit(_runner)
         with self._lock:
-            self._futures[job.job_id] = fut
-        return job
+            self._futures[job_id] = fut
 
 
 job_manager = JobManager()

@@ -64,3 +64,18 @@ def cancel_job(job_id: str) -> dict:
     if not job_manager.cancel_job(job_id):
         raise HTTPException(status_code=404, detail="Job not found")
     return {"cancelled": True, "job_id": job_id}
+
+
+@router.post("/jobs/{job_id}/retry", response_model=JobResponse)
+def retry_job(job_id: str) -> JobResponse:
+    job = job_manager.retry_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found or cannot be retried")
+    return JobResponse(
+        job_id=job.job_id,
+        job_type=job.job_type,
+        project_id=job.project_id,
+        status=job.status.value,
+        progress=job.progress,
+        message=job.message,
+    )

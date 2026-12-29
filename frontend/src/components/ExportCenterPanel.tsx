@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Film, XCircle } from "lucide-react";
+import { Download, Film, RefreshCw, XCircle } from "lucide-react";
 import { mediaUrl } from "@/lib/api";
 import type { ExportRecord, JobResponse } from "@/types";
 
@@ -8,6 +8,7 @@ interface Props {
   exportsList: ExportRecord[];
   activeExportJob: JobResponse | null;
   onCancelExport: (jobId: string) => Promise<void>;
+  onRetryExport?: (jobId: string) => Promise<void>;
 }
 
 function formatSize(bytes: number): string {
@@ -15,7 +16,7 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export function ExportCenterPanel({ exportsList, activeExportJob, onCancelExport }: Props) {
+export function ExportCenterPanel({ exportsList, activeExportJob, onCancelExport, onRetryExport }: Props) {
   return (
     <div className="space-y-6">
       <div className="rounded-2xl border border-zinc-800/80 bg-[#0d1018] p-5">
@@ -41,10 +42,23 @@ export function ExportCenterPanel({ exportsList, activeExportJob, onCancelExport
           </div>
           <button
             onClick={() => onCancelExport(activeExportJob.job_id)}
-            className="flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/25"
+            className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/25"
           >
             <XCircle className="h-3.5 w-3.5" />
             Cancel
+          </button>
+        </div>
+      )}
+
+      {activeExportJob && activeExportJob.status === "failed" && onRetryExport && (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4">
+          <p className="text-xs text-rose-200">{activeExportJob.message}</p>
+          <button
+            onClick={() => onRetryExport(activeExportJob.job_id)}
+            className="flex min-h-[40px] items-center gap-1.5 rounded-xl bg-rose-500 px-3.5 py-1.5 text-xs font-semibold text-white"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Retry Export
           </button>
         </div>
       )}
@@ -67,6 +81,8 @@ export function ExportCenterPanel({ exportsList, activeExportJob, onCancelExport
               <video
                 src={mediaUrl(exp.download_url)}
                 controls
+                playsInline
+                preload="metadata"
                 className="aspect-video w-full bg-black object-contain"
               />
               <div className="flex flex-1 flex-col justify-between p-4">
