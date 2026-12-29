@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+frontend/.next/
+frontend/out/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Environment & local data
+.env
+.env.local
+.env*.local
+backend/data/
+!backend/data/.gitkeep
+*.log
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
