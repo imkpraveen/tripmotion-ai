@@ -302,8 +302,11 @@ export default function HomePage() {
         )}
 
         {backendError && (
-          <div className="mb-6 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-200">
-            Backend connection issue: {backendError}. Ensure FastAPI is running on port 8000.
+          <div className="mb-6 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs text-amber-200">
+            <span className="font-semibold text-amber-300">Frontend Studio Mode:</span>{" "}
+            No video-processing backend is connected yet ({backendError}). The UI and PWA are active; set{" "}
+            <code className="rounded bg-black/40 px-1.5 py-0.5 text-[11px]">NEXT_PUBLIC_API_URL</code> in Vercel
+            (or run your local backend) to enable uploads and FFmpeg rendering.
           </div>
         )}
 
