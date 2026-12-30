@@ -193,6 +193,9 @@ class MusicConfig(BaseModel):
     fade_in: float = 1.0
     fade_out: float = 1.5
     beat_sync: bool = True
+    preserve_original_audio: bool = True
+    original_audio_volume: float = 0.35
+    duck_music: bool = True
 
 
 class CaptionBundle(BaseModel):

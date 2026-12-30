@@ -61,6 +61,15 @@ export function ReelStudioPanel({ project, onProjectUpdated, onExportRequested }
   const [selectedClipIdx, setSelectedClipIdx] = useState(0);
   const [igCaption, setIgCaption] = useState(activeReel?.captions?.instagram_caption || "");
   const [musicVolume, setMusicVolume] = useState(activeReel?.music.volume ?? 0.75);
+  const [preserveOriginalAudio, setPreserveOriginalAudio] = useState(
+    activeReel?.music.preserve_original_audio ?? true
+  );
+  const [originalAudioVolume, setOriginalAudioVolume] = useState(
+    activeReel?.music.original_audio_volume ?? 0.35
+  );
+  const [duckMusic, setDuckMusic] = useState(activeReel?.music.duck_music ?? true);
+  const [fadeIn, setFadeIn] = useState(activeReel?.music.fade_in ?? 1.0);
+  const [fadeOut, setFadeOut] = useState(activeReel?.music.fade_out ?? 1.5);
   const [renderingPreview, setRenderingPreview] = useState(false);
 
   useEffect(() => {
@@ -80,6 +89,11 @@ export function ReelStudioPanel({ project, onProjectUpdated, onExportRequested }
       setSelectedClipIdx(0);
       setIgCaption(activeReel.captions?.instagram_caption || "");
       setMusicVolume(activeReel.music.volume ?? 0.75);
+      setPreserveOriginalAudio(activeReel.music.preserve_original_audio ?? true);
+      setOriginalAudioVolume(activeReel.music.original_audio_volume ?? 0.35);
+      setDuckMusic(activeReel.music.duck_music ?? true);
+      setFadeIn(activeReel.music.fade_in ?? 1.0);
+      setFadeOut(activeReel.music.fade_out ?? 1.5);
       if (activeReel.music.track_id) setSelectedTrackId(activeReel.music.track_id);
     }
   }, [activeReel?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -178,6 +192,11 @@ export function ReelStudioPanel({ project, onProjectUpdated, onExportRequested }
           track_name: chosenTrack?.name || activeReel.music.track_name,
           track_url: chosenTrack?.url || activeReel.music.track_url,
           volume: musicVolume,
+          fade_in: fadeIn,
+          fade_out: fadeOut,
+          preserve_original_audio: preserveOriginalAudio,
+          original_audio_volume: originalAudioVolume,
+          duck_music: duckMusic,
         },
         captions: updatedCaptions,
       });
@@ -278,11 +297,27 @@ export function ReelStudioPanel({ project, onProjectUpdated, onExportRequested }
             <input
               type="range"
               min={8}
-              max={45}
+              max={60}
               value={duration}
               onChange={(e) => setDuration(Number(e.target.value))}
-              className="mt-2 w-full accent-amber-500"
+              className="mt-1.5 w-full accent-amber-500"
             />
+            <div className="mt-1.5 flex gap-1.5">
+              {[30, 45, 60].map((sec) => (
+                <button
+                  key={sec}
+                  type="button"
+                  onClick={() => setDuration(sec)}
+                  className={`rounded-md px-2 py-0.5 text-[10px] font-medium transition ${
+                    duration === sec
+                      ? "bg-amber-500 text-zinc-950"
+                      : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                  }`}
+                >
+                  {sec}s
+                </button>
+              ))}
+            </div>
           </div>
 
           <div>
@@ -654,6 +689,70 @@ export function ReelStudioPanel({ project, onProjectUpdated, onExportRequested }
                         step={0.05}
                         value={musicVolume}
                         onChange={(e) => setMusicVolume(Number(e.target.value))}
+                        className="mt-1.5 w-full accent-amber-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-zinc-400">
+                        Original Video Audio: {Math.round(originalAudioVolume * 100)}%
+                      </label>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        disabled={!preserveOriginalAudio}
+                        value={originalAudioVolume}
+                        onChange={(e) => setOriginalAudioVolume(Number(e.target.value))}
+                        className="mt-1.5 w-full accent-amber-500 disabled:opacity-40"
+                      />
+                    </div>
+                    <div className="flex flex-col justify-center gap-1.5 sm:col-span-2">
+                      <label className="flex items-center gap-2 text-xs text-zinc-300">
+                        <input
+                          type="checkbox"
+                          checked={preserveOriginalAudio}
+                          onChange={(e) => setPreserveOriginalAudio(e.target.checked)}
+                          className="rounded accent-amber-500"
+                        />
+                        Preserve original video audio
+                      </label>
+                      <label className="flex items-center gap-2 text-xs text-zinc-300">
+                        <input
+                          type="checkbox"
+                          checked={duckMusic}
+                          disabled={!preserveOriginalAudio}
+                          onChange={(e) => setDuckMusic(e.target.checked)}
+                          className="rounded accent-amber-500 disabled:opacity-40"
+                        />
+                        Duck background music when video audio plays
+                      </label>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-zinc-400">
+                        Music Fade In: {fadeIn.toFixed(1)}s
+                      </label>
+                      <input
+                        type="range"
+                        min={0}
+                        max={3}
+                        step={0.2}
+                        value={fadeIn}
+                        onChange={(e) => setFadeIn(Number(e.target.value))}
+                        className="mt-1.5 w-full accent-amber-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-zinc-400">
+                        Music Fade Out: {fadeOut.toFixed(1)}s
+                      </label>
+                      <input
+                        type="range"
+                        min={0}
+                        max={3}
+                        step={0.2}
+                        value={fadeOut}
+                        onChange={(e) => setFadeOut(Number(e.target.value))}
                         className="mt-1.5 w-full accent-amber-500"
                       />
                     </div>

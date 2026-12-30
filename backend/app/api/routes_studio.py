@@ -281,9 +281,13 @@ async def generate_story(project_id: str, payload: GenerateStoryRequest) -> Stor
         payload.music_track_id,
         payload.theme,
     )
+    music_offset = 0.0
     for slide in story.slides:
         out_p = storage.get_derived_path(project_id, "previews", f"story_{story.id}_s{slide.order}.mp4")
-        await asyncio.to_thread(render_story_slide, project, slide, out_p, 540, 960, 24, story.theme)
+        await asyncio.to_thread(
+            render_story_slide, project, slide, out_p, 540, 960, 24, story.theme, story.music, music_offset
+        )
+        music_offset += max(2.0, slide.duration)
     project.stories.insert(0, story)
     project_store.save_project(project)
     return story
@@ -301,12 +305,17 @@ async def update_story(project_id: str, story_id: str, payload: UpdateStoryReque
         story.title = payload.title
     if payload.theme is not None:
         story.theme = payload.theme
-    if payload.slides is not None:
-        story.slides = payload.slides
-        for slide in story.slides:
-            out_p = storage.get_derived_path(project_id, "previews", f"story_{story.id}_s{slide.order}.mp4")
-            await asyncio.to_thread(render_story_slide, project, slide, out_p, 540, 960, 24, story.theme)
     if payload.music is not None:
         story.music = payload.music
+    if payload.slides is not None:
+        story.slides = payload.slides
+    if payload.slides is not None or payload.music is not None or payload.theme is not None:
+        music_offset = 0.0
+        for slide in story.slides:
+            out_p = storage.get_derived_path(project_id, "previews", f"story_{story.id}_s{slide.order}.mp4")
+            await asyncio.to_thread(
+                render_story_slide, project, slide, out_p, 540, 960, 24, story.theme, story.music, music_offset
+            )
+            music_offset += max(2.0, slide.duration)
     project_store.save_project(project)
     return story

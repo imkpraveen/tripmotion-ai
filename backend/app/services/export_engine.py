@@ -74,10 +74,22 @@ def export_story_sequence(
     slide_paths: list[Path] = []
     slide_urls: list[str] = []
 
+    music_offset = 0.0
     for slide in story.slides:
         slide_filename = f"story_{export_id}_slide_{slide.order:02d}.mp4"
         slide_out = storage.get_derived_path(project.id, "exports", slide_filename)
-        render_story_slide(project, slide, slide_out, width=width, height=height, crf=crf, theme=story.theme)
+        render_story_slide(
+            project,
+            slide,
+            slide_out,
+            width=width,
+            height=height,
+            crf=crf,
+            theme=story.theme,
+            music=story.music,
+            music_offset=music_offset,
+        )
+        music_offset += max(2.0, slide.duration)
         slide_paths.append(slide_out)
         slide_urls.append(storage.to_public_url(slide_out))
 
@@ -88,7 +100,7 @@ def export_story_sequence(
         with tempfile.TemporaryDirectory() as tmpdir:
             list_file = Path(tmpdir) / "slides.txt"
             list_file.write_text("\n".join(f"file '{p.as_posix()}'" for p in slide_paths), encoding="utf-8")
-            subprocess.run(
+            p_cat = subprocess.run(
                 [
                     "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(list_file),
                     "-c", "copy", "-movflags", "+faststart", str(combined_path),
@@ -97,6 +109,18 @@ def export_story_sequence(
                 text=True,
                 timeout=120,
             )
+            if p_cat.returncode != 0 or not combined_path.exists():
+                subprocess.run(
+                    [
+                        "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(list_file),
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p",
+                        "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2",
+                        "-movflags", "+faststart", str(combined_path),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=180,
+                )
 
     total_dur = sum(s.duration for s in story.slides)
     main_url = storage.to_public_url(combined_path) if combined_path.exists() else (slide_urls[0] if slide_urls else "")

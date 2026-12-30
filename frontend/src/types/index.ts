@@ -142,6 +142,9 @@ export interface MusicConfig {
   fade_in: number;
   fade_out: number;
   beat_sync: boolean;
+  preserve_original_audio?: boolean;
+  original_audio_volume?: number;
+  duck_music?: boolean;
 }
 
 export interface MusicTrack {

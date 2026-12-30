@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     shake_threshold: float = 0.30
     blur_threshold: float = 65.0
     duplicate_hamming_threshold: int = 8
+    max_reel_clips: int = 36
 
     # Security & Rate Limiting
     access_token: str = ""  # Set TRIPMOTION_ACCESS_TOKEN to require auth on /api/* and /media/*

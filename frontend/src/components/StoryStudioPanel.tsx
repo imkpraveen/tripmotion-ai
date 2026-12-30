@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, Layers, RefreshCw, Sparkles } from "lucide-react";
 import { api, mediaUrl } from "@/lib/api";
-import type { CaptionStyle, ExportFormat, Project, StorySlide } from "@/types";
+import type { CaptionStyle, ExportFormat, MusicTrack, Project, StorySlide } from "@/types";
 
 interface Props {
   project: Project;
@@ -15,11 +15,20 @@ export function StoryStudioPanel({ project, onProjectUpdated, onExportStory }: P
   const [captionStyle, setCaptionStyle] = useState<CaptionStyle>("aesthetic");
   const [theme, setTheme] = useState<string>("cinematic_dark");
   const [maxSlides, setMaxSlides] = useState(6);
+  const [tracks, setTracks] = useState<MusicTrack[]>([]);
+  const [selectedTrackId, setSelectedTrackId] = useState<string>("quiet_coast");
+  const [musicVolume, setMusicVolume] = useState<number>(0.65);
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const activeStory = project.stories[0];
   const [slides, setSlides] = useState<StorySlide[]>(activeStory?.slides || []);
+
+  useEffect(() => {
+    api.listMusicTracks(project.id).then((list) => {
+      setTracks(list);
+    });
+  }, [project.id]);
 
   async function handleGenerate() {
     setGenerating(true);
@@ -28,6 +37,7 @@ export function StoryStudioPanel({ project, onProjectUpdated, onExportStory }: P
         caption_style: captionStyle,
         theme,
         max_slides: maxSlides,
+        music_track_id: selectedTrackId || undefined,
       });
       setSlides(seq.slides);
       await onProjectUpdated();
@@ -40,7 +50,18 @@ export function StoryStudioPanel({ project, onProjectUpdated, onExportStory }: P
     if (!activeStory) return;
     setSaving(true);
     try {
-      const updated = await api.updateStory(project.id, activeStory.id, { theme, slides });
+      const chosenTrack = tracks.find((t) => t.id === selectedTrackId);
+      const updated = await api.updateStory(project.id, activeStory.id, {
+        theme,
+        slides,
+        music: {
+          ...activeStory.music,
+          track_id: selectedTrackId || null,
+          track_name: chosenTrack?.name || activeStory.music.track_name,
+          track_url: chosenTrack?.url || activeStory.music.track_url,
+          volume: musicVolume,
+        },
+      });
       setSlides(updated.slides);
       await onProjectUpdated();
     } finally {
@@ -56,7 +77,7 @@ export function StoryStudioPanel({ project, onProjectUpdated, onExportStory }: P
         <div>
           <h3 className="text-lg font-semibold text-white">Instagram Story Studio (9:16)</h3>
           <p className="text-xs text-zinc-400">
-            Creates a coherent multi-slide travel story sequence with editable headlines, locations, and captions.
+            Creates a coherent multi-slide travel story sequence with background music, editable headlines, and captions.
           </p>
         </div>
 
@@ -82,6 +103,18 @@ export function StoryStudioPanel({ project, onProjectUpdated, onExportStory }: P
             <option value="cinematic">Cinematic Tone</option>
             <option value="minimal">Minimal Tone</option>
             <option value="travel_influencer">Travel Influencer</option>
+          </select>
+
+          <select
+            value={selectedTrackId}
+            onChange={(e) => setSelectedTrackId(e.target.value)}
+            className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white outline-none"
+          >
+            {tracks.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
           </select>
 
           <select
@@ -111,7 +144,19 @@ export function StoryStudioPanel({ project, onProjectUpdated, onExportStory }: P
             <p className="text-sm font-medium text-zinc-300">
               {activeStory.title} ({displaySlides.length} slides)
             </p>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-2 text-xs text-zinc-400">
+                Music Vol: {Math.round(musicVolume * 100)}%
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={musicVolume}
+                  onChange={(e) => setMusicVolume(Number(e.target.value))}
+                  className="w-20 accent-amber-500"
+                />
+              </label>
               <button
                 onClick={handleSaveSlides}
                 disabled={saving}
@@ -149,7 +194,7 @@ export function StoryStudioPanel({ project, onProjectUpdated, onExportStory }: P
                       key={slide.rendered_url}
                       src={mediaUrl(slide.rendered_url)}
                       controls
-                      muted
+                      playsInline
                       className="h-full w-full object-cover"
                     />
                   ) : (
